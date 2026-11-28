@@ -1,0 +1,2 @@
+# Runtime dependencies. The database, inventory and chat modules use only the standard
+# library. Streamlit and OCR packages will be pinned when the scanner prototype is imported.
