@@ -41,7 +41,7 @@ All are plain dictionaries.
 | `display_name` | str | As first entered, used for display |
 | `quantity` | float | Zero or more |
 | `unit` | str or None | Normalized, for example `carton` |
-| `source` | str | `receipt`, `chat` or `manual`; the latest change |
+| `source` | str | `receipt`, `chat` or `manual`; set by the latest addition |
 | `updated_at` | str | ISO 8601, UTC |
 
 ### ChatReply
