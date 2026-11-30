@@ -325,6 +325,12 @@ def _reply(text, action, changed=False):
     return {"reply": text, "action": action, "changed": changed}
 
 
+def _words(name):
+    """Split a stored name into singular words, so receipt text can be searched."""
+    parts = re.findall(r"[a-z0-9%']*[a-z][a-z0-9%']*", name)
+    return " ".join(inventory.normalize_name(part) for part in parts)
+
+
 def _lookup(name, db_path):
     """Return (rows with exactly this name, rows whose name contains it)."""
     key = inventory.normalize_name(name)
@@ -332,7 +338,7 @@ def _lookup(name, db_path):
     for row in inventory.list_items(db_path):
         if row["name"] == key:
             exact.append(row)
-        elif " {} ".format(key) in " {} ".format(row["name"]):
+        elif " {} ".format(key) in " {} ".format(_words(row["name"])):
             similar.append(row)
     return exact, similar
 

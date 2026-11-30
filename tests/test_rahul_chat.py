@@ -100,6 +100,17 @@ def test_ambiguity_hint_is_a_working_command(path):
     assert stock(path) == {("milk", None): 2}
 
 
+@pytest.mark.parametrize(
+    "stored, asked",
+    [("A-AVOCADOS EACH HASS", "avocados"), ("FLAT ANCHOVIES 2 OZ TIN", "anchovies")],
+)
+def test_receipt_names_are_suggested_but_not_changed(path, stored, asked):
+    inv.add_item(stored, 3, db_path=path)
+    assert stored in say(path, "Do I have {}?".format(asked))["reply"]
+    assert not say(path, "remove {}".format(asked))["changed"]
+    assert len(stock(path)) == 1
+
+
 def test_empty_list(path):
     assert "empty" in say(path, "list")["reply"]
 
