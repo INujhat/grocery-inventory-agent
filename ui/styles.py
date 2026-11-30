@@ -1,0 +1,120 @@
+# Colors, fonts and chat bubbles from our mood board.
+
+import html
+
+import streamlit as st
+
+# Colors
+CREAM = "#F3E9E0"        # chat background
+SOFT_BLUE = "#9CABB6"    # avatar circle
+DEEP_BLUE = "#156082"    # header bar, user bubbles and message box outline
+WARM_TAN = "#986C4F"     # items to check
+TEXT = "#312D22"         # normal text
+
+# Fonts
+HEADER_FONT = "Figtree"
+BODY_FONT = "Open Sans"
+
+# Shopping bag icon (a simple white outline drawing)
+BAG_ICON = (
+    '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="white"'
+    ' stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+    '<path d="M5 8h14l-1.5 11h-11z"></path>'
+    '<path d="M9 8V6a3 3 0 0 1 6 0v2"></path>'
+    "</svg>"
+)
+
+
+def apply_styles():
+    """Apply our colors, fonts and bubble styles to the page."""
+
+    # Load the fonts
+    font_link = (
+        '<link href="https://fonts.googleapis.com/css2?'
+        'family=Figtree:wght@600;700&family=Open+Sans:wght@400;600'
+        '&display=swap" rel="stylesheet">'
+    )
+
+    # Set the colors, fonts and bubble styles
+    style_rules = (
+        "<style>"
+        # Normal text and background
+        "html, body, p, div { font-family: '" + BODY_FONT + "', sans-serif; color: " + TEXT + "; }"
+        ".stApp { background-color: " + CREAM + "; }"
+        # Hide Streamlit's top bar and reduce the space at the top
+        "header[data-testid='stHeader'] { display: none; }"
+        ".block-container { padding-top: 1rem !important; }"
+        # The blue header bar
+        ".chat-header { background-color: " + DEEP_BLUE + "; padding: 14px 16px; border-radius: 12px;"
+        " display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }"
+        # The circle with the bag icon in the middle
+        ".chat-avatar { width: 40px; height: 40px; border-radius: 50%; background-color: " + SOFT_BLUE + ";"
+        " display: flex; align-items: center; justify-content: center; }"
+        ".chat-title { margin: 0; color: white !important; font-family: '" + HEADER_FONT + "', sans-serif;"
+        " font-weight: 700; font-size: 17px; }"
+        ".chat-subtitle { margin: 0; color: #DCE7EE !important; font-size: 12px; }"
+        # Date pill (like "Today"), centered
+        ".day-row { display: flex; justify-content: center; margin: 8px 0; }"
+        ".day-chip { background-color: white; border-radius: 10px; padding: 4px 10px;"
+        " font-size: 12px; color: #5C574B; }"
+        # Agent bubbles (white, on the left)
+        ".bubble-agent { background-color: white; border-radius: 4px 14px 14px 14px;"
+        " padding: 10px 12px; max-width: 80%; margin: 6px 0; line-height: 1.45; }"
+        # User bubbles (blue, on the right)
+        ".bubble-row-user { display: flex; justify-content: flex-end; }"
+        ".bubble-user { background-color: " + DEEP_BLUE + "; border-radius: 14px 4px 14px 14px;"
+        " padding: 10px 12px; max-width: 80%; margin: 6px 0; line-height: 1.45; }"
+        ".bubble-user, .bubble-user * { color: white !important; }"
+        # Timestamps (small text in the bottom-right corner of each bubble)
+        ".bubble-time { font-size: 11px; text-align: right; margin-top: 4px; color: #5C574B; }"
+        ".bubble-user .bubble-time { color: #DCE7EE !important; }"
+        # Message box: one clear deep blue outline
+        "[data-testid='stChatInput'] { border: 1.5px solid " + DEEP_BLUE + " !important; border-radius: 0.75rem; }"
+        # Remove Streamlit's own thin border inside the message box
+        "[data-testid='stChatInput'] * { border-color: transparent !important; box-shadow: none !important; }"
+        "</style>"
+    )
+
+    # Add them to the page
+    st.markdown(font_link + style_rules, unsafe_allow_html=True)
+
+
+def show_header():
+    """Show the blue header bar at the top."""
+    st.markdown(
+        '<div class="chat-header">'
+        '<div class="chat-avatar">' + BAG_ICON + "</div>"
+        "<div>"
+        '<p class="chat-title">Grocery Agent</p>'
+        '<p class="chat-subtitle">Your groceries, handled</p>'
+        "</div>"
+        "</div>",
+        unsafe_allow_html=True,
+    )
+
+
+def day_chip(label):
+    """Show a small centered date pill, like "Today"."""
+    st.markdown(
+        '<div class="day-row"><div class="day-chip">' + html.escape(label) + "</div></div>",
+        unsafe_allow_html=True,
+    )
+
+
+def agent_bubble(text, time=""):
+    """Show a white message bubble from the agent on the left, with its time."""
+    safe_text = html.escape(text)  # keeps the text from breaking the page
+    st.markdown(
+        '<div class="bubble-agent">' + safe_text + '<div class="bubble-time">' + time + "</div></div>",
+        unsafe_allow_html=True,
+    )
+
+
+def user_bubble(text, time=""):
+    """Show a blue message bubble from the user on the right, with its time."""
+    safe_text = html.escape(text)  # keeps the text from breaking the page
+    st.markdown(
+        '<div class="bubble-row-user"><div class="bubble-user">' + safe_text
+        + '<div class="bubble-time">' + time + "</div></div></div>",
+        unsafe_allow_html=True,
+    )

@@ -1,0 +1,8 @@
+# Streamlit's built-in colors and font, set to our mood board.
+
+[theme]
+primaryColor = "#156082"              # deep blue (send button)
+backgroundColor = "#F3E9E0"           # cream (page background)
+secondaryBackgroundColor = "#FFFFFF"  # white (message box)
+textColor = "#312D22"                 # dark charcoal (text)
+font = "sans serif"
