@@ -65,6 +65,8 @@ def apply_styles():
         ".bubble-user { background-color: " + DEEP_BLUE + "; border-radius: 14px 4px 14px 14px;"
         " padding: 10px 12px; max-width: 80%; margin: 6px 0; line-height: 1.45; }"
         ".bubble-user, .bubble-user * { color: white !important; }"
+        # Keep line breaks in messages (for replies with more than one line)
+        ".bubble-agent, .bubble-user { white-space: pre-line; }"
         # Timestamps (small text in the bottom-right corner of each bubble)
         ".bubble-time { font-size: 11px; text-align: right; margin-top: 4px; color: #5C574B; }"
         ".bubble-user .bubble-time { color: #DCE7EE !important; }"

@@ -4,6 +4,7 @@ from datetime import date, datetime, timedelta
 
 import streamlit as st
 
+from chat_assistant import handle_message
 from ui.styles import agent_bubble, apply_styles, day_chip, show_header, user_bubble
 
 # Page settings
@@ -63,12 +64,22 @@ message = st.chat_input(
     file_type=["jpg", "jpeg", "png"],
 )
 
-# When the user sends something, add it to the conversation
+# When the user sends something, add it and the agent's reply to the conversation
 if message:
     if message.text:
+        # Show what the user typed
         st.session_state.messages.append(new_message("user", message.text))
+        # Ask Rahul's chat assistant for a reply
+        reply = handle_message(message.text)
+        st.session_state.messages.append(new_message("agent", reply["reply"]))
+
     for photo in message.files:
+        # Show that a photo was sent
         st.session_state.messages.append(new_message("user", "Sent a photo: " + photo.name))
+        # Reading receipts comes later (Nujhat's scanner)
+        st.session_state.messages.append(
+            new_message("agent", "Got your photo! Reading receipts is coming soon.")
+        )
 
 # Show every message as a bubble.
 # Before the first message of each day, show a date pill like "Today".
