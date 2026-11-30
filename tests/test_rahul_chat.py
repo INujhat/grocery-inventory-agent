@@ -1,4 +1,6 @@
+import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -238,4 +240,7 @@ def test_database_failure_is_reported(tmp_path):
 
 
 def test_runs_without_streamlit():
-    assert "streamlit" not in sys.modules
+    # A fresh interpreter, because other tests import Streamlit.
+    code = "import sys, chat_assistant; sys.exit('streamlit' in sys.modules)"
+    root = Path(chat.__file__).parent
+    assert subprocess.run([sys.executable, "-c", code], cwd=root).returncode == 0
