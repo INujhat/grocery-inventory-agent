@@ -1,5 +1,6 @@
 # The main screen of the Grocery Agent app.
 
+import sqlite3
 from datetime import date, datetime, timedelta
 
 import streamlit as st
@@ -30,10 +31,9 @@ show_header()
 # Welcome message from P3
 WELCOME = (
     "Hi! I'm your grocery agent. I'll keep track of what's in your kitchen "
-    "so you don't have to. After your next grocery trip, just send me a "
-    "photo of your receipt, a photo of your items, or type a quick list, "
-    "and I'll update your inventory. You can also ask me anytime, "
-    'like "Do I have eggs?"'
+    "so you don't have to. After your next grocery trip, send me a "
+    'photo of your receipt, or type something like "Add 2 eggs". '
+    'You can also ask me anytime, like "Do I have eggs?"'
 )
 
 # Receipt items the scanner is less sure about than this get highlighted
@@ -189,9 +189,12 @@ def show_review():
                 name = st.session_state["name_" + item["id"]].strip()
                 quantity = st.session_state["qty_" + item["id"]]
                 unit = st.session_state["unit_" + item["id"]].strip() or None
-                if name == "":
-                    continue  # skip rows with no name
                 to_save.append({"name": name, "quantity": quantity, "unit": unit})
+
+            # Don't silently drop rows: ask for a name, or removal with the x button
+            if any(item["name"] == "" for item in to_save):
+                check_note("Please name every item, or remove the row with the x button.")
+                return
 
             # Every item needs a quantity above 0
             if any(item["quantity"] <= 0 for item in to_save):
@@ -199,10 +202,12 @@ def show_review():
                 return
 
             try:
-                # Later this becomes Nujhat's receipt_service.save_reviewed_items(to_save)
                 save_reviewed_items(to_save)
             except ValueError:
                 check_note("Please check the items. Every item needs a name and a quantity above 0.")
+                return
+            except (sqlite3.Error, OSError):
+                check_note("I couldn't save just now. Your items are still here, so please try again.")
                 return
 
             # Tell the user what was saved
@@ -213,7 +218,7 @@ def show_review():
                     amount = amount + " " + item["unit"]
                 lines.append("- " + item["name"] + ": " + amount)
             st.session_state.messages.append(
-                new_message("agent", "Saved " + str(len(to_save)) + " items to your inventory:\n" + "\n".join(lines))
+                new_message("agent", "Saved " + str(len(to_save)) + " " + word + " to your inventory:\n" + "\n".join(lines))
             )
             st.session_state.pending_items = None
             st.rerun()
@@ -254,7 +259,14 @@ if message:
         # Show that a photo was sent
         st.session_state.messages.append(new_message("user", "Sent a photo: " + photo.name))
 
-        # Read the receipt (fake items for now, Nujhat's scanner later)
+        # A new receipt must not replace one that hasn't been saved yet
+        if st.session_state.pending_items:
+            st.session_state.messages.append(
+                new_message("agent", "Please save or discard the receipt below first, then send the next one.")
+            )
+            continue
+
+        # Read the receipt
         st.session_state.review_number += 1
         try:
             items = scan_receipt(photo)
