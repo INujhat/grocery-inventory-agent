@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS inventory (
     unit         TEXT NOT NULL DEFAULT '',
     source       TEXT NOT NULL CHECK (source IN ('receipt', 'chat', 'manual')),
     updated_at   TEXT NOT NULL,
+    expires_on   TEXT,           -- YYYY-MM-DD, or NULL if unknown
     UNIQUE (name, unit)
 )
 """
@@ -29,11 +30,24 @@ def _open(db_path):
     return connection
 
 
+def _upgrade(connection):
+    """Add columns that databases created by earlier versions do not have."""
+    columns = {row["name"] for row in connection.execute("PRAGMA table_info(inventory)")}
+    if "expires_on" not in columns:
+        try:
+            connection.execute("ALTER TABLE inventory ADD COLUMN expires_on TEXT")
+        except sqlite3.OperationalError as error:
+            # Another connection may have added it in the meantime.
+            if "duplicate column" not in str(error):
+                raise
+
+
 def init_db(db_path=DEFAULT_DB_PATH):
     """Create the database and inventory table if they do not exist."""
     connection = _open(db_path)
     try:
         connection.execute(_SCHEMA)
+        _upgrade(connection)
     finally:
         connection.close()
 
