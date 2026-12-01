@@ -59,11 +59,15 @@ print(handle_message("Do I have milk?")["reply"])  # Yes. milk: 1 carton.
 Set a date on the receipt review card, or in chat: "Milk expires Dec 5", "add 2 eggs that
 expire in 5 days", "What's expiring soon?". Slash dates are month/day. The app shows a
 reminder for items expired or expiring within 3 days. Nothing is sent while it is closed.
-Repeat purchases share one row, which keeps the earliest date.
+Each purchase keeps its own date, and the soonest is used first. Say "the new milk
+expires in 7 days" to date the latest purchase.
 
 ## Chat limitations
 
-- One item per message. The only memory is the question "Which item did you mean?".
+- Chat remembers only its own last question.
+- Changes to several items at once ask for confirmation.
+- "Undo" reverses recent changes, one at a time.
+- Weight and volume units are converted (for example g and kg); others are not.
 - "Half the milk" means half of what is in stock; "half a carton" means 0.5 carton.
 - English phrasing that matches its rules; anything unclear leaves the inventory unchanged.
 - Item names must match, apart from case and simple plurals. Similar names are suggested.
