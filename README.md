@@ -3,39 +3,48 @@
 A CS415 (Human-Computer Interaction) group project: scan a grocery receipt, correct the
 detected items, keep a persistent inventory and ask a chat assistant about it.
 
-**Status:** early development. The receipt scanner prototype has not been imported yet.
+**Status:** working prototype. Receipt scanning has not yet been verified on real receipts.
 
-## What works now
+## Modules
 
-| Module | Purpose |
+| File | Purpose |
 |---|---|
-| `db.py` | SQLite schema and connection |
-| `inventory.py` | Add, update, remove and list items |
+| `app.py`, `ui/` | Streamlit interface: chat and receipt review |
+| `receipt_service.py`, `parser.py` | Receipt OCR and saving reviewed items |
 | `chat_assistant.py` | Rule-based chat over the inventory |
+| `inventory.py` | Add, update, remove and list items |
+| `db.py` | SQLite schema and connection |
+| `evaluate.py` | Parser accuracy against transcribed receipts |
+| `prototype_demo.py` | Earlier demo, superseded by `app.py` |
 
-| `receipt_service.py` | Receipt OCR and saving reviewed items |
-| `prototype_demo.py` | Temporary Streamlit demo |
+## Setup
 
-## Run the demo
-
-Scanning needs the Tesseract program (`brew install tesseract` on macOS,
-`sudo apt install tesseract-ocr` on Ubuntu).
-
-```bash
-pip install -r requirements-scanner.txt
-streamlit run prototype_demo.py
-```
-
-## Try it
-
-Requires Python 3.9 or newer.
+Requires Python 3.9 or newer. Scanning also needs the Tesseract program
+(`brew install tesseract` on macOS, `sudo apt install tesseract-ocr` on Ubuntu).
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements-dev.txt -r requirements-scanner.txt
+```
+
+## Run the app
+
+```bash
+streamlit run app.py
+```
+
+Type a request, or attach a JPG or PNG receipt, check the detected items and tap Save.
+Data is stored in `inventory.db` in the project folder, which Git ignores. Remove names,
+card digits and loyalty numbers before sharing any receipt image.
+
+## Test
+
+```bash
 pytest
 ```
+
+## Use the chat from Python
 
 ```python
 from chat_assistant import handle_message
@@ -44,8 +53,6 @@ handle_message("Add 2 cartons of milk")
 handle_message("I used 1 carton of milk")
 print(handle_message("Do I have milk?")["reply"])  # Yes. milk: 1 carton.
 ```
-
-This writes to `inventory.db` in the project folder, which Git ignores.
 
 ## Chat limitations
 
