@@ -469,6 +469,27 @@ def set_batch_expiry(batch_id, expires_on, db_path=None):
         return _by_id(connection, batch["item_id"])
 
 
+def edit_item(name, quantity=None, dates=None, unit=None, db_path=None):
+    """Change a quantity and purchase dates together, so one undo reverses both.
+
+    dates maps a batch id to a new expiry date or None.
+    """
+    prepared = {batch_id: _date(value) for batch_id, value in (dates or {}).items()}
+    if quantity is not None:
+        quantity = _number(quantity)
+    with _change(db_path, "editing " + normalize_name(name)) as connection:
+        row = _require(connection, name, unit)
+        for batch_id, expiry in prepared.items():
+            connection.execute(
+                "UPDATE batches SET expires_on = ? WHERE id = ? AND item_id = ?",
+                (expiry, batch_id, row["id"]),
+            )
+        _refresh(connection, row["id"])
+        if quantity is not None:
+            return _update(connection, name, None, quantity, unit)
+        return _by_id(connection, row["id"])
+
+
 def expiring_items(within_days=3, today=None, db_path=None):
     """Return in-stock rows that have expired or expire within the given days.
 
