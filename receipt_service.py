@@ -7,7 +7,7 @@ make mistakes, so all rows must be reviewed before saving.
 from io import BytesIO
 from pathlib import Path
 
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, ImageOps, UnidentifiedImageError
 
 from parser import process_image
 
@@ -27,7 +27,8 @@ def _open_image(uploaded_file):
     try:
         with Image.open(source) as im:
             im.load()
-            return im.convert("RGB")
+            # Phone photos store rotation as metadata; apply it before OCR.
+            return ImageOps.exif_transpose(im).convert("RGB")
     except (OSError, UnidentifiedImageError, ValueError) as exc:
         raise ValueError("Could not read this receipt image. Please upload a JPG or PNG.") from exc
 

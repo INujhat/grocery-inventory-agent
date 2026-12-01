@@ -5,19 +5,12 @@ Built from the existing receipt scanner P3 prototype. Includes:
 - `parser.py`: existing receipt OCR + filtering and quantity/deduplication rules
 - `evaluate.py`: existing evaluation script
 - `receipt_service.py`: NEW shared-contract adapter used by UI (Issue #7)
-- `test_receipt_service.py`: NEW automated contract tests
+- `tests/test_receipt_service.py`: NEW automated contract tests
 - `prototype_demo.py`: OPTIONAL Streamlit UI that connects receipt scan, SQLite inventory, and Rahul's rule-based chat until Yuliana delivers the final interface
 - `requirements-scanner.txt`: Scanner runtime dependencies (does not replace Rahul's requirements)
 
-## Installing into the shared GitHub repository
-
-1. Clone Rahul's repo, check out `feature/rahul-chat` **until all five stacked PRs are merged**; after that use `main`.
-2. Create `feature/nujhat-scanner` from that branch.
-3. Copy these files to repo root: `parser.py`, `evaluate.py`, `receipt_service.py`, `test_receipt_service.py`, `prototype_demo.py`, `requirements-scanner.txt`. Do not overwrite the team's app/UI file.
-4. Install `pip install -r requirements-scanner.txt -r requirements-dev.txt`.
-5. Run `python -m pytest -q` and `streamlit run prototype_demo.py`.
-6. Verify: receipt scan -> edit corrected quantities -> save -> inventory -> chat query -> use an item -> inventory updated.
-7. Open a PR titled `feat(scanner): integrate receipt OCR with shared inventory` against `main` once Rahul's PR chain is merged.
+Setup and run instructions are in [README.md](README.md). Before relying on a demo, verify:
+receipt scan, edit quantities, save, view inventory, ask the chat, use an item.
 
 No real receipt photos or participant names are included. Do not commit `.venv/`, receipts containing personal details, `inventory.db`, or `inventory.json`.
 

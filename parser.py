@@ -4,12 +4,25 @@ from difflib import SequenceMatcher
 from PIL import Image, ImageOps, ImageEnhance, ImageFilter
 import pytesseract
 
-SKIP = re.compile(r'(?i)subtotal|sub total|total|tax|change|cash|visa|mastercard|credit|debit|balance|receipt|transaction|thank|saved|savings|tender|store|date|time|qty|price|phone|tel|www\.|http|payment|auth|approval|loyalty|discount|coupon|item count|number of items')
+# Words that never name a grocery item. Whole words only, so NUTELLA is not "tel".
+SKIP = re.compile(
+    r'(?i)\b(?:sub\s*total|visa|mastercard|receipt|transaction|thank\s+you|thanks|savings|'
+    r'payment|auth|authorization|approval|approved|loyalty|discounts?|coupons?|item\s+count|'
+    r'number\s+of\s+items)\b|www\.|https?:'
+)
+# Words that also appear in product names (TOTAL CEREAL, CHICKEN TENDER). A line is
+# skipped only if it contains one of these and nothing but label words.
+LABELS = {'amount', 'paid', 'total', 'tax', 'change', 'cash', 'credit', 'debit', 'balance', 'saved', 'tender',
+          'store', 'date', 'time', 'qty', 'price', 'phone', 'tel'}
+FILLERS = {'amt', 'back', 'card', 'description', 'due', 'grand', 'item', 'items',
+           'net', 'order', 'pay', 'tend', 'usd', 'you', 'your'}
 # P3 improvement: exclude non-product charges before turning OCR text into inventory.
 NON_PRODUCT = re.compile(r'(?i)\b(?:bottle\s*deposit|deposit|bag\s*fee|bag\s*charge|sales\s*tax|service\s*fee|delivery\s*fee|tip|gratuity)\b')
 PRICE = re.compile(r'(?<!\d)\$?\d{1,4}[.,]\d{2}(?!\d)')
 QTY_PREFIX = re.compile(r'(?i)^\s*(\d+)\s*(?:x|@|ea\b|pcs?\b)\s*')
 QTY_SUFFIX = re.compile(r'(?i)\b(?:x|qty)\s*(\d+)\b')
+# "MILK 2 @" or "MILK 2 @ 2.99" left over once the line total is removed.
+QTY_AT_SUFFIX = re.compile(r'(?i)\s+(\d{1,2})\s*@\s*(?:\$?\d+[.,]\d{2}(?:\s*/\s*ea)?)?\s*$')
 
 def ocr_image(image):
     img = image.convert('RGB')
@@ -48,6 +61,12 @@ def normalize_name(value):
     value = re.sub(r"\s+", " ", value).strip()
     return value.upper()
 
+def is_label_line(line):
+    """Return True for totals, payment and header lines."""
+    words = [w for w in re.findall(r'[a-z]+', line.lower()) if len(w) > 1]
+    return any(w in LABELS for w in words) and all(w in LABELS | FILLERS for w in words)
+
+
 def parse_lines(text):
     rows = []
     for raw in text.splitlines():
@@ -69,7 +88,8 @@ def parse_lines(text):
             if 1 < qty <= 100 and abs(total - qty * unit_price) <= 0.03:
                 previous['quantity'] = qty
             continue
-        if len(line) < 4 or SKIP.search(line) or NON_PRODUCT.search(line):
+        if (len(line) < 4 or SKIP.search(line) or NON_PRODUCT.search(line)
+                or is_label_line(line)):
             continue
         # OCR can garble 'Deposit'; a charge with bottle/fee is not grocery.
         if re.search(r'(?i)\bbag\s*f[e3][e3]\b', line):
@@ -86,7 +106,11 @@ def parse_lines(text):
             continue
         qty = 1
         p = QTY_PREFIX.match(item_part)
-        if p:
+        at = QTY_AT_SUFFIX.search(item_part)
+        if at:
+            qty = int(at.group(1))
+            item_part = item_part[:at.start()]
+        elif p:
             qty = int(p.group(1))
             item_part = item_part[p.end():]
         else:

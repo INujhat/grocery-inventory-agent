@@ -43,12 +43,21 @@ with receipt_tab:
                     "confidence": None,
                 },
             )
-            if st.button("Save reviewed groceries", type="primary"):
+            # Saved receipts are remembered so a second click cannot add them twice.
+            saved_counts = st.session_state.setdefault("saved_counts", {})
+            if st.button("Save reviewed groceries", type="primary",
+                         disabled=upload_key in saved_counts):
                 try:
                     saved = save_reviewed_items(reviewed)
-                    st.success(f"Saved {len(saved)} grocery rows to inventory.")
                 except Exception as exc:
                     st.error(f"Could not save: {exc}. Please review names and quantities.")
+                else:
+                    if saved:
+                        saved_counts[upload_key] = len(saved)
+                        st.rerun()
+                    st.warning("There are no items to save.")
+            if upload_key in saved_counts:
+                st.success(f"Saved {saved_counts[upload_key]} grocery rows to inventory.")
 
 with inventory_tab:
     if st.button("Refresh inventory"):
@@ -56,7 +65,7 @@ with inventory_tab:
     rows = list_items()
     if rows:
         st.dataframe([{k: row[k] for k in ("display_name", "quantity", "unit", "source")}
-                      for row in rows], hide_index=True, use_container_width=True)
+                      for row in rows], hide_index=True)
     else:
         st.info("Your inventory is empty. Scan a receipt or add items through chat.")
 
