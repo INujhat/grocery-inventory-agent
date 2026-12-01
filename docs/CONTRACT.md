@@ -51,6 +51,7 @@ All are plain dictionaries.
 | `reply` | str | Text shown to the user |
 | `action` | str | `query`, `add`, `use`, `list`, `remove`, `help` or `unknown` |
 | `changed` | bool | True if the inventory changed; refresh the UI |
+| `pending` | dict | Only present when asking which item was meant. Pass it back unchanged with the next message |
 
 ## Functions
 
@@ -75,7 +76,7 @@ scan_receipt(uploaded_file)                    # -> [ReceiptItem]
 save_reviewed_items(items, db_path=None)       # calls add_many
 
 # chat_assistant.py
-handle_message(message, db_path=None)          # -> ChatReply
+handle_message(message, db_path=None, pending=None)  # -> ChatReply
 ```
 
 ## Behaviour
