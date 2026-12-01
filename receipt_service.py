@@ -71,6 +71,7 @@ def save_reviewed_items(items, db_path=None):
             "name": row.get("name"),
             "quantity": 1 if row.get("quantity") is None else row.get("quantity"),
             "unit": row.get("unit"),
+            "expires_on": row.get("expires_on"),
         })
     from inventory import add_many
     return add_many(clean_items, source="receipt", db_path=db_path)
