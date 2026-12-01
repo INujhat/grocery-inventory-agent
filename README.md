@@ -56,7 +56,7 @@ print(handle_message("Do I have milk?")["reply"])  # Yes. milk: 1 carton.
 
 ## Chat limitations
 
-- One item per message, with no memory of earlier messages.
+- One item per message. The only memory is the question "Which item did you mean?".
 - "Half the milk" means half of what is in stock; "half a carton" means 0.5 carton.
 - English phrasing that matches its rules; anything unclear leaves the inventory unchanged.
 - Item names must match, apart from case and simple plurals. Similar names are suggested.

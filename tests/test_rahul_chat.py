@@ -15,7 +15,7 @@ def path(tmp_path):
 
 def say(path, message):
     reply = chat.handle_message(message, db_path=path)
-    assert set(reply) == {"reply", "action", "changed"}
+    assert set(reply) - {"pending"} == {"reply", "action", "changed"}
     return reply
 
 

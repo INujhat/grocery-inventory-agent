@@ -3,6 +3,9 @@
 The public API is handle_message(). It returns a ChatReply dictionary with the keys
 "reply", "action" and "changed". When a request is unclear, the assistant asks
 instead of guessing, and leaves the inventory unchanged.
+
+If it asks which item was meant, the reply also has a "pending" key. Pass that value
+back with the next message so that "yes" or an item name completes the request.
 """
 
 import re
@@ -379,11 +382,54 @@ def _match_unit(rows, unit):
     return matches
 
 
+def _request_text(intent):
+    """Describe what will happen once the user confirms the item."""
+    if intent.action == "remove":
+        return "remove it"
+    if intent.amount == ALL:
+        return "mark it as used up"
+    if intent.amount == FRACTION:
+        share = next(k for k, v in _FRACTIONS.items() if v == intent.quantity)
+        return "use {} of it".format(share)
+    if intent.quantity is None:
+        return "update it"
+    return "use {}".format(_amount_text(intent.quantity, intent.unit))
+
+
+def _ask_which(intent, options, prefix=""):
+    """Ask the user to pick a similar item, remembering the request."""
+    names = [option["label"] for option in options]
+    if len(options) == 1:
+        question = "Do you mean {}? I'll {}. (yes / no)".format(
+            names[0], _request_text(intent)
+        )
+    else:
+        choices = "\n".join("{}. {}".format(i, n) for i, n in enumerate(names, 1))
+        question = "Which one do you mean?\n{}\nReply with a number or name, or 'no'.".format(
+            choices
+        )
+    reply = _reply(prefix + question, intent.action)
+    reply["pending"] = {
+        "action": intent.action,
+        "quantity": intent.quantity,
+        "unit": intent.unit,
+        "amount": intent.amount,
+        "options": options,
+    }
+    return reply
+
+
 def _not_found(intent, similar):
-    text = "I couldn't find '{}' in your inventory.".format(intent.name)
-    if similar:
-        text += " Did you mean one of these? {}.".format(_rows_text(similar))
-    return _reply(text + " Nothing changed.", intent.action)
+    prefix = "I couldn't find exactly '{}'. Nothing has changed yet.\n".format(intent.name)
+    if not similar:
+        return _reply(
+            "I couldn't find '{}' in your inventory. Nothing changed.".format(intent.name),
+            intent.action,
+        )
+    options = {row["name"]: row["display_name"] for row in similar}
+    return _ask_which(
+        intent, [{"name": n, "label": label} for n, label in options.items()][:5], prefix
+    )
 
 
 def _which_unit(intent, rows):
@@ -579,14 +625,83 @@ def _check_item(intent):
                   intent.action)
 
 
-def handle_message(message, db_path=None):
-    """Interpret one chat message, apply it to the inventory and return a ChatReply."""
+_YES = r"(?:yes|yeah|yep|yup|sure|correct|ok|okay|y)(?: please)?"
+_NO = re.compile(r"^(?:no|nope|nah|n|cancel|never ?mind|stop)(?: thanks| thank you)?$")
+_USED_IT = re.compile(
+    r"^(?:i )?(?:have )?(?:just )?used (?:" + _SHARE + r"(?: of)?(?: it)?|it " +
+    _SHARE.replace("share", "after") + r"|(?P<all>all of it|it all|it up|all)|"
+    r"(?P<number>\d+(?:\.\d+)?)(?: of it)?)$"
+)
+
+
+def _answer(message, pending):
+    """Match a message against a waiting question.
+
+    Return "cancel", "repeat", an Intent to carry out, or None if the message is not
+    an answer. Every part of the message must be understood before anything changes.
+    """
+    text = _clean(message)
+    if _NO.match(text):
+        return "cancel"
+    options = pending["options"]
+    yes = re.match("^" + _YES + r"\b[ ,.;!]*", text)
+    confirmed = bool(yes)
+    if yes:
+        text = text[yes.end():]
+    parts = [p.strip(" .!?") for p in re.split(r"[.;,!]+\s+", text) if p.strip(" .!?")]
+    first = parts[0] if parts else ""
+    first = re.sub(r"^(?:(?:it is|it's|its|i mean|i meant) )?(?:the )?", "", first)
+    chosen = None
+    if not first:
+        if confirmed and len(options) == 1:
+            chosen = options[0]
+    elif first.isdigit() and 0 < int(first) <= len(options):
+        chosen = options[int(first) - 1]
+    else:
+        for option in options:
+            if inventory.normalize_name(first) == option["name"]:
+                chosen = option
+    if chosen is None:
+        return "repeat" if confirmed and not first else None
+
+    intent = Intent(
+        pending["action"], chosen["name"], pending["quantity"], pending["unit"],
+        pending["amount"],
+    )
+    for part in parts[1:]:
+        match = _USED_IT.match(part)
+        if not match or intent.action != "use":
+            return "repeat"
+        share = match.group("share") or match.group("after")
+        if share:
+            intent.quantity, intent.amount, intent.unit = _FRACTIONS[share], FRACTION, None
+        elif match.group("all"):
+            intent.quantity, intent.amount, intent.unit = None, ALL, None
+        else:
+            intent.quantity, intent.amount = float(match.group("number")), None
+    return intent
+
+
+def handle_message(message, db_path=None, pending=None):
+    """Interpret one chat message, apply it to the inventory and return a ChatReply.
+
+    pending is the "pending" value of the previous reply, if it had one.
+    """
     if not isinstance(message, str) or not message.strip():
         return _reply("Type a message to get started.\n" + HELP_TEXT, "unknown")
     if len(message) > MAX_MESSAGE_LENGTH:
         return _reply("That message is too long. Try one short request.", "unknown")
 
-    intent = parse_intent(message)
+    answer = _answer(message, pending) if pending else None
+    if answer == "cancel":
+        return _reply("Okay, I didn't change anything.", "unknown")
+    if answer == "repeat":
+        waiting = Intent(
+            pending["action"], "", pending["quantity"], pending["unit"], pending["amount"]
+        )
+        return _ask_which(waiting, pending["options"], "I didn't change anything yet.\n")
+
+    intent = answer or parse_intent(message)
     if intent.action == "help":
         return _reply(HELP_TEXT, "help")
     if intent.action == "unknown":
@@ -602,7 +717,8 @@ def handle_message(message, db_path=None):
     try:
         if intent.action == "list":
             return _list(db_path)
-        problem = _check_item(intent)
+        # A confirmed answer names a stored item, so it needs no further checks on the name.
+        problem = None if answer else _check_item(intent)
         if problem:
             return problem
         handler = {"query": _query, "add": _add, "use": _use, "remove": _remove}

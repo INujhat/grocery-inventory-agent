@@ -71,7 +71,9 @@ def new_message(role, text):
 def send_text(text):
     """Add the user's message, ask Rahul's chat assistant, and add its reply."""
     st.session_state.messages.append(new_message("user", text))
-    reply = handle_message(text)
+    # If the assistant asked which item was meant, send that question back with the answer
+    reply = handle_message(text, pending=st.session_state.get("chat_pending"))
+    st.session_state.chat_pending = reply.get("pending")
     st.session_state.messages.append(new_message("agent", reply["reply"]))
 
 
@@ -271,6 +273,7 @@ if message:
 
         # Read the receipt
         st.session_state.review_number += 1
+        st.session_state.chat_pending = None  # a photo ends any waiting question
         try:
             items = scan_receipt(photo)
         except Exception as exc:
