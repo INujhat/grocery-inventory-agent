@@ -113,6 +113,47 @@ def test_receipt_names_are_suggested_but_not_changed(path, stored, asked):
     assert len(stock(path)) == 1
 
 
+@pytest.mark.parametrize(
+    "message, left",
+    [
+        ("I used half the milk", 1),
+        ("I used half of the milk", 1),
+        ("milk is half used", 1),
+        ("the milk is half gone", 1),
+        ("half of the milk is gone", 1),
+        ("half used milk", 1),
+        ("I used a quarter of the milk", 1.5),
+        ("remove half the milk", 1),
+        ("I used half a carton of milk", 1.5),
+        ("I used half the carton of milk", 1.5),
+    ],
+)
+def test_partial_use_updates_inventory(path, message, left):
+    inv.add_item("milk", 2, "carton", db_path=path)
+    assert say(path, message)["changed"]
+    assert stock(path) == {("milk", "carton"): left}
+
+
+@pytest.mark.parametrize(
+    "message",
+    ["add half the milk", "is the milk half used?", "the milk is not half used",
+     "I didn't use half the milk"],
+)
+def test_partial_phrases_that_must_not_change_stock(path, message):
+    inv.add_item("milk", 2, "carton", db_path=path)
+    assert not say(path, message)["changed"]
+    assert stock(path) == {("milk", "carton"): 2}
+
+
+def test_numeric_unit_is_not_shown(path):
+    with inv.db.connect(path) as connection:
+        connection.execute(
+            "INSERT INTO inventory (name, display_name, quantity, unit, source, updated_at) "
+            "VALUES ('yogurt', 'Yogurt', 2, '2', 'receipt', 't')"
+        )
+    assert "Yogurt: 2\n" in say(path, "list")["reply"] + "\n"
+
+
 def test_empty_list(path):
     assert "empty" in say(path, "list")["reply"]
 

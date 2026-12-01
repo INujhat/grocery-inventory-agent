@@ -138,6 +138,24 @@ def test_add_rejects_bad_quantity(path, quantity):
     assert inv.list_items(path) == []
 
 
+@pytest.mark.parametrize("unit", ["2", "1.5", "#"])
+def test_unit_without_letters_is_rejected(path, unit):
+    with pytest.raises(ValueError):
+        inv.add_many([{"name": "rice"}, {"name": "milk", "unit": unit}], db_path=path)
+    assert inv.list_items(path) == []
+
+
+def test_old_numeric_unit_rows_can_still_be_changed(path):
+    with inv.db.connect(path) as connection:
+        connection.execute(
+            "INSERT INTO inventory (name, display_name, quantity, unit, source, updated_at) "
+            "VALUES ('milk', 'Milk', 2, '2', 'receipt', 't')"
+        )
+    assert inv.add_item("milk", 1, "2", db_path=path)["quantity"] == 3
+    assert inv.update_quantity("milk", delta=-1, db_path=path)["quantity"] == 2
+    assert inv.remove_item("milk", unit="2", db_path=path)
+
+
 def test_add_rejects_unknown_source(path):
     with pytest.raises(ValueError):
         inv.add_item("milk", source="email", db_path=path)

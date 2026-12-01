@@ -28,6 +28,10 @@ HELP_TEXT = (
 ALL = "all"
 UNCLEAR = "unclear"
 INVALID = "invalid"
+FRACTION = "fraction"  # a share of what is in stock, as in "half the milk"
+
+_FRACTIONS = {"half": 0.5, "a quarter": 0.25, "a third": 1 / 3}
+_SHARE = "(?P<share>" + "|".join(_FRACTIONS) + ")"
 
 
 @dataclass
@@ -36,7 +40,7 @@ class Intent:
     name: str = ""
     quantity: Optional[float] = None
     unit: Optional[str] = None
-    amount: Optional[str] = None  # ALL, UNCLEAR or INVALID when there is no number
+    amount: Optional[str] = None  # ALL, UNCLEAR, INVALID or FRACTION
     problem: Optional[str] = None  # "negation" or "question" for unknown intents
 
 
@@ -124,6 +128,14 @@ _USE = re.compile(
     r"finished off|finish off|finished|finish|ran out of|cooked)\b(?P<rest>.*)$"
 )
 _OUT_OF = re.compile(r"^(?:(?:i am|i'm|we are|we're) )?(?:all )?out of (?P<rest>.+)$")
+# "half the milk is gone", "the milk is half used" and "half used milk"
+_PARTLY_USED = (
+    re.compile("^" + _SHARE + r"(?: of)? (?:the|my|our) (?P<item>.+?) (?:is|are|has been|"
+               r"have been) (?:used(?: up)?|gone|finished)$"),
+    re.compile(r"^(?:(?:the|my|our) )?(?P<item>.+?) (?:is|are) " + _SHARE
+               + r" (?:used|gone|finished|empty)$"),
+    re.compile("^" + _SHARE + r"[ -]used (?P<item>.+)$"),
+)
 _REMOVE = re.compile(
     _SUBJECT + r"(?:remove|removed|delete|deleted|discard|discarded|get rid of|got rid of|"
     r"throw out|throw away|threw out|threw away|toss out|tossed out|tossed|toss|"
@@ -198,6 +210,17 @@ def _parse_item(action, phrase):
     text = _strip_suffixes(phrase.strip(" ,"))
     quantity = amount = unit = None
 
+    # "half the milk" is a share of the stock; "half a carton" is a counted amount.
+    share = re.match("^" + _SHARE + r"(?: of)? (?:the|my|our) ", text)
+    if share:
+        text = text[share.end():]
+        part = _FRACTIONS[share.group("share")]
+        counted = re.match(r"^(" + _UNITS + r") of (.+)$", text)
+        if counted:
+            unit = inventory.normalize_unit(counted.group(1))
+            return Intent(action, _strip_suffixes(counted.group(2)), part, unit)
+        return Intent(action, _strip_suffixes(text), part, None, FRACTION)
+
     if not text.startswith(_COMPOUND_NAMES):
         if re.match(r"^-\s*\d", text):
             amount, text = INVALID, re.sub(r"^-\s*[\d./]+", "", text).strip()
@@ -270,7 +293,12 @@ def parse_intent(message):
 
     matched = None
     out_of = _OUT_OF.match(text)
-    if out_of:
+    partly = next(filter(None, (p.match(text) for p in _PARTLY_USED)), None)
+    if partly:
+        matched = Intent(
+            "use", partly.group("item"), _FRACTIONS[partly.group("share")], amount=FRACTION
+        )
+    elif out_of:
         matched = _parse_item("use", out_of.group("rest"))
         matched.amount = ALL
     elif _ADD.match(text):
@@ -304,7 +332,7 @@ def _number_text(value):
 
 def _amount_text(quantity, unit):
     text = _number_text(quantity)
-    if unit is None:
+    if unit is None or not any(character.isalpha() for character in unit):
         return text
     if quantity > 1 and unit not in _INVARIANT_UNITS:
         unit = _UNIT_PLURALS.get(unit, unit + "s")
@@ -472,6 +500,8 @@ def _use(intent, db_path):
         return _reply(
             "You're already out of {}. Nothing changed.".format(row["display_name"]), "use"
         )
+    if intent.amount == FRACTION:
+        intent.quantity = round(row["quantity"] * intent.quantity, 6)
     selector = {"unit": row["unit"] or "", "db_path": db_path}
     if intent.amount == ALL:
         inventory.update_quantity(row["name"], set_to=0, **selector)
@@ -535,6 +565,8 @@ def _check_item(intent):
         text = "I'm not sure which item you mean. Try a short request like 'Add 2 eggs'."
     elif re.search(r" \d+(?:\.\d+)?$", name):
         text = "Put the quantity before the item, for example 'Add 2 eggs'."
+    elif intent.amount == FRACTION and intent.action == "add":
+        text = "How many should I add? For example, 'Add 2 eggs'."
     elif intent.amount == INVALID or (
         intent.action != "query"
         and intent.quantity is not None

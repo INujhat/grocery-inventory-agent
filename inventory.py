@@ -167,6 +167,10 @@ def _add(connection, key, display_name, quantity, unit, source):
         "SELECT id, quantity FROM inventory WHERE name = ? AND unit = ?", (key, unit)
     ).fetchone()
     if row is None:
+        # A number typed as a unit would read as "2 2s". Checked only for new rows, so
+        # rows saved before this rule can still be changed.
+        if unit and not any(character.isalpha() for character in unit):
+            raise ValueError("Unit must be a word such as 'pack' or 'lb', or left blank.")
         cursor = connection.execute(
             "INSERT INTO inventory (name, display_name, quantity, unit, source, updated_at) "
             "VALUES (?, ?, ?, ?, ?, ?)",
