@@ -13,7 +13,18 @@ detected items, keep a persistent inventory and ask a chat assistant about it.
 | `inventory.py` | Add, update, remove and list items |
 | `chat_assistant.py` | Rule-based chat over the inventory |
 
-There is no user interface yet.
+| `receipt_service.py` | Receipt OCR and saving reviewed items |
+| `prototype_demo.py` | Temporary Streamlit demo |
+
+## Run the demo
+
+Scanning needs the Tesseract program (`brew install tesseract` on macOS,
+`sudo apt install tesseract-ocr` on Ubuntu).
+
+```bash
+pip install -r requirements-scanner.txt
+streamlit run prototype_demo.py
+```
 
 ## Try it
 
@@ -22,7 +33,7 @@ Requires Python 3.9 or newer.
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements-dev.txt
+pip install -r requirements-dev.txt -r requirements-scanner.txt
 pytest
 ```
 
