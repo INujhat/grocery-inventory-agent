@@ -61,6 +61,11 @@ def normalize_name(value):
     value = re.sub(r"\s+", " ", value).strip()
     return value.upper()
 
+# A tax charge such as "GROCERY TAX (1.5%) 0.45": nothing but amounts follows the word,
+# apart from an optional one-letter flag. TAX COOKIES would still be an item.
+TAX_LINE = re.compile(r'(?i)\btax\b(?=[^a-z]*(?:\b[a-z]\b[^a-z]*)?$)')
+
+
 def is_label_line(line):
     """Return True for totals, payment and header lines."""
     words = [w for w in re.findall(r'[a-z]+', line.lower()) if len(w) > 1]
@@ -89,7 +94,7 @@ def parse_lines(text):
                 previous['quantity'] = qty
             continue
         if (len(line) < 4 or SKIP.search(line) or NON_PRODUCT.search(line)
-                or is_label_line(line)):
+                or is_label_line(line) or TAX_LINE.search(line)):
             continue
         # OCR can garble 'Deposit'; a charge with bottle/fee is not grocery.
         if re.search(r'(?i)\bbag\s*f[e3][e3]\b', line):
