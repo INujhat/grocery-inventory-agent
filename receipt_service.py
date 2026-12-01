@@ -34,6 +34,33 @@ def _open_image(uploaded_file):
         raise ValueError("Could not read this receipt image. Please upload a JPG or PNG.") from exc
 
 
+
+
+def _clean_scanned_name(value):
+    """Remove trailing Walmart UPC/barcode and single-character receipt flags.
+
+    A short SKU is kept because e.g. ...143 and ...144 may be different products.
+    """
+    import re
+    text = ' '.join(str(value).split()).strip()
+    text = re.sub(r'(?:\s+[A-Z])+$', '', text, flags=re.I) if re.search(r'\s+\d{8,14}\s+[A-Z]$', text, re.I) else text
+    text = re.sub(r'\s+\d{8,14}$', '', text)
+    # A standalone F is a common receipt flag; strip only at the end.
+    text = re.sub(r'\s+F$', '', text, flags=re.I)
+    return text.strip()
+
+
+def _is_payment_or_charge(value):
+    """Reject clearly non-product lines that can survive the generic parser."""
+    import re
+    name = ' '.join(str(value).upper().split())
+    return bool(re.search(
+        r'^(?:AMEX|VISA|MASTERCARD|MASTER CARD|DISCOVER|DEBIT|CREDIT)\b'
+        r'.*\b(?:TEND|TENDER|PAYMENT|PAID|CARD|CREDIT|DEBIT)\b'
+        r'|^(?:GROCERY|FOOD|STATE|SALES)\s+TAX\b', name
+    ))
+
+
 def scan_receipt(uploaded_file):
     """Return receipt items using the proposed ReceiptItem dictionary contract.
 
@@ -44,14 +71,29 @@ def scan_receipt(uploaded_file):
     image = _open_image(uploaded_file)
     _ocr_text, rows = process_image(image)
     output = []
+    seen = {}
     for row in rows:
-        output.append({
-            "name": str(row["item"]),
-            "quantity": row.get("quantity", 1),
-            "unit": None,
-            "raw_text": str(row["item"]),
-            "confidence": None,
-        })
+        raw_name = str(row["item"])
+        if _is_payment_or_charge(raw_name):
+            continue
+        name = _clean_scanned_name(raw_name)
+        if not name:
+            continue
+        quantity = row.get("quantity", 1)
+        # Group only identical cleaned descriptions. Do NOT combine fuzzy names:
+        # different product SKUs could otherwise be silently mixed.
+        key = name.casefold()
+        if key in seen:
+            output[seen[key]]["quantity"] += quantity
+        else:
+            seen[key] = len(output)
+            output.append({
+                "name": name,
+                "quantity": quantity,
+                "unit": None,
+                "raw_text": raw_name,
+                "confidence": None,
+            })
     return output
 
 
