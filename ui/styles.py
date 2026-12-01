@@ -4,20 +4,21 @@ import html
 
 import streamlit as st
 
-# Colors
+# Colors (all from the mood board)
+BACKGROUND = "#FCFCFC"   # clean white (agent bubbles, date pill, buttons)
 CREAM = "#F3E9E0"        # chat background
 SOFT_BLUE = "#9CABB6"    # avatar circle
-DEEP_BLUE = "#156082"    # header bar, user bubbles and message box outline
+DEEP_BLUE = "#156082"    # header bar, user bubbles, outlines and buttons
 WARM_TAN = "#986C4F"     # items to check
 TEXT = "#312D22"         # normal text
 
-# Fonts
+# Fonts (free web fonts close to Tenorite and Segoe UI)
 HEADER_FONT = "Figtree"
 BODY_FONT = "Open Sans"
 
 # Shopping bag icon (a simple white outline drawing)
 BAG_ICON = (
-    '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="white"'
+    '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="' + BACKGROUND + '"'
     ' stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
     '<path d="M5 8h14l-1.5 11h-11z"></path>'
     '<path d="M9 8V6a3 3 0 0 1 6 0v2"></path>'
@@ -50,26 +51,30 @@ def apply_styles():
         # The circle with the bag icon in the middle
         ".chat-avatar { width: 40px; height: 40px; border-radius: 50%; background-color: " + SOFT_BLUE + ";"
         " display: flex; align-items: center; justify-content: center; }"
-        ".chat-title { margin: 0; color: white !important; font-family: '" + HEADER_FONT + "', sans-serif;"
+        ".chat-title { margin: 0; color: " + BACKGROUND + " !important; font-family: '" + HEADER_FONT + "', sans-serif;"
         " font-weight: 700; font-size: 17px; }"
         ".chat-subtitle { margin: 0; color: #DCE7EE !important; font-size: 12px; }"
         # Date pill (like "Today"), centered
         ".day-row { display: flex; justify-content: center; margin: 8px 0; }"
-        ".day-chip { background-color: white; border-radius: 10px; padding: 4px 10px;"
+        ".day-chip { background-color: " + BACKGROUND + "; border-radius: 10px; padding: 4px 10px;"
         " font-size: 12px; color: #5C574B; }"
-        # Agent bubbles (white, on the left)
-        ".bubble-agent { background-color: white; border-radius: 4px 14px 14px 14px;"
+        # Agent bubbles (clean white, on the left)
+        ".bubble-agent { background-color: " + BACKGROUND + "; border-radius: 4px 14px 14px 14px;"
         " padding: 10px 12px; max-width: 80%; margin: 6px 0; line-height: 1.45; }"
         # User bubbles (blue, on the right)
         ".bubble-row-user { display: flex; justify-content: flex-end; }"
         ".bubble-user { background-color: " + DEEP_BLUE + "; border-radius: 14px 4px 14px 14px;"
         " padding: 10px 12px; max-width: 80%; margin: 6px 0; line-height: 1.45; }"
-        ".bubble-user, .bubble-user * { color: white !important; }"
+        ".bubble-user, .bubble-user * { color: " + BACKGROUND + " !important; }"
         # Keep line breaks in messages (for replies with more than one line)
         ".bubble-agent, .bubble-user { white-space: pre-line; }"
         # Timestamps (small text in the bottom-right corner of each bubble)
         ".bubble-time { font-size: 11px; text-align: right; margin-top: 4px; color: #5C574B; }"
         ".bubble-user .bubble-time { color: #DCE7EE !important; }"
+        # Shortcut buttons: clean white pills with a deep blue outline
+        ".stButton button { background-color: " + BACKGROUND + "; border: 1.5px solid " + DEEP_BLUE + ";"
+        " border-radius: 22px; min-height: 44px; }"
+        ".stButton button p { color: " + DEEP_BLUE + " !important; font-weight: 600; }"
         # Message box: one clear deep blue outline
         "[data-testid='stChatInput'] { border: 1.5px solid " + DEEP_BLUE + " !important; border-radius: 0.75rem; }"
         # Remove Streamlit's own thin border inside the message box
@@ -104,7 +109,7 @@ def day_chip(label):
 
 
 def agent_bubble(text, time=""):
-    """Show a white message bubble from the agent on the left, with its time."""
+    """Show a clean white message bubble from the agent on the left, with its time."""
     safe_text = html.escape(text)  # keeps the text from breaking the page
     st.markdown(
         '<div class="bubble-agent">' + safe_text + '<div class="bubble-time">' + time + "</div></div>",

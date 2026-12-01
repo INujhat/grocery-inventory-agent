@@ -51,11 +51,43 @@ def new_message(role, text):
     return {"role": role, "text": text, "time": current_time(), "date": today()}
 
 
+def send_text(text):
+    """Add the user's message, ask Rahul's chat assistant, and add its reply."""
+    st.session_state.messages.append(new_message("user", text))
+    reply = handle_message(text)
+    st.session_state.messages.append(new_message("agent", reply["reply"]))
+
+
+def scan_receipt_tip():
+    """Explain how to send a receipt photo."""
+    st.session_state.messages.append(new_message("user", "Scan receipt"))
+    st.session_state.messages.append(
+        new_message("agent", "Tap + below to send a photo of your receipt.")
+    )
+
+
+def show_shortcut_buttons():
+    """Show the three shortcut buttons side by side."""
+    left, middle, right = st.columns(3)
+    left.button("Scan receipt", on_click=scan_receipt_tip, width="stretch")
+    middle.button("My inventory", on_click=send_text, args=("List my inventory",), width="stretch")
+    right.button("Help", on_click=send_text, args=("help",), width="stretch")
+
+
 # Remember the conversation
 # (Streamlit reruns this file every time you click something,
 # so we save the messages to keep them.)
 if "messages" not in st.session_state:
     st.session_state.messages = [new_message("agent", WELCOME)]
+
+# Shortcut buttons pinned right above the message box.
+# st.bottom is the area Streamlit keeps at the bottom of the screen.
+# Safety net: if it ever doesn't exist, bottom_area is None and the
+# buttons are shown inside the conversation instead (see the end of this file).
+bottom_area = getattr(st, "bottom", None)
+if bottom_area is not None:
+    with bottom_area:
+        show_shortcut_buttons()
 
 # Message bar at the bottom: attach button, message box and send button
 message = st.chat_input(
@@ -67,11 +99,7 @@ message = st.chat_input(
 # When the user sends something, add it and the agent's reply to the conversation
 if message:
     if message.text:
-        # Show what the user typed
-        st.session_state.messages.append(new_message("user", message.text))
-        # Ask Rahul's chat assistant for a reply
-        reply = handle_message(message.text)
-        st.session_state.messages.append(new_message("agent", reply["reply"]))
+        send_text(message.text)
 
     for photo in message.files:
         # Show that a photo was sent
@@ -94,3 +122,7 @@ for msg in st.session_state.messages:
         agent_bubble(msg["text"], msg.get("time", ""))
     else:
         user_bubble(msg["text"], msg.get("time", ""))
+
+# Safety net: if the pinned area wasn't available, show the buttons here instead
+if bottom_area is None:
+    show_shortcut_buttons()
