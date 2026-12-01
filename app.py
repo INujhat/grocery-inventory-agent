@@ -5,8 +5,7 @@ from datetime import date, datetime, timedelta
 import streamlit as st
 
 from chat_assistant import handle_message
-from inventory import add_many
-from ui.mock_data import fake_scan_receipt
+from receipt_service import scan_receipt, save_reviewed_items
 from ui.styles import (
     agent_bubble,
     apply_styles,
@@ -201,7 +200,7 @@ def show_review():
 
             try:
                 # Later this becomes Nujhat's receipt_service.save_reviewed_items(to_save)
-                add_many(to_save)
+                save_reviewed_items(to_save)
             except ValueError:
                 check_note("Please check the items. Every item needs a name and a quantity above 0.")
                 return
@@ -257,7 +256,19 @@ if message:
 
         # Read the receipt (fake items for now, Nujhat's scanner later)
         st.session_state.review_number += 1
-        items = fake_scan_receipt(photo)
+        try:
+            items = scan_receipt(photo)
+        except Exception as exc:
+            st.session_state.messages.append(
+                new_message("agent", "I couldn't read that receipt. Please try a clearer photo.")
+            )
+            st.error(f"Receipt scanning failed: {exc}")
+            continue
+        if not items:
+            st.session_state.messages.append(
+                new_message("agent", "I couldn't find any groceries. Please try another photo.")
+            )
+            continue
         for index, item in enumerate(items):
             # Give each item its own ID so its boxes keep the right values
             item["id"] = str(st.session_state.review_number) + "_" + str(index)
