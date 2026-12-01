@@ -52,7 +52,7 @@ def test_add_returns_contract_row(path):
     row = inv.add_item("  Eggs ", 12, db_path=path)
     assert set(row) == {
         "id", "name", "display_name", "quantity", "unit", "source", "updated_at",
-        "expires_on",
+        "expires_on", "batches",
     }
     assert (row["name"], row["display_name"], row["quantity"]) == ("egg", "Eggs", 12)
     assert row["unit"] is None

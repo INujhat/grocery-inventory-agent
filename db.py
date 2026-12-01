@@ -22,6 +22,35 @@ CREATE TABLE IF NOT EXISTS inventory (
 """
 
 
+# Each purchase of an item, so that it can have its own expiry date; the amounts
+# held under a name to undo the last change; and the receipts already saved.
+_EXTRA_SCHEMA = (
+    """
+    CREATE TABLE IF NOT EXISTS batches (
+        id         INTEGER PRIMARY KEY AUTOINCREMENT,
+        item_id    INTEGER NOT NULL,
+        quantity   REAL NOT NULL CHECK (quantity > 0),
+        expires_on TEXT,
+        added_at   TEXT NOT NULL
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS history (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        description TEXT NOT NULL,
+        before      TEXT NOT NULL,
+        after       TEXT NOT NULL
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS receipts (
+        fingerprint TEXT PRIMARY KEY,
+        saved_at    TEXT NOT NULL
+    )
+    """,
+)
+
+
 def _open(db_path):
     path = DEFAULT_DB_PATH if db_path is None else db_path
     # Autocommit mode, so that connect() controls transactions explicitly.
@@ -43,11 +72,13 @@ def _upgrade(connection):
 
 
 def init_db(db_path=DEFAULT_DB_PATH):
-    """Create the database and inventory table if they do not exist."""
+    """Create the database and its tables if they do not exist."""
     connection = _open(db_path)
     try:
         connection.execute(_SCHEMA)
         _upgrade(connection)
+        for statement in _EXTRA_SCHEMA:
+            connection.execute(statement)
     finally:
         connection.close()
 
