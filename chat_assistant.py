@@ -11,6 +11,7 @@ back with the next message so that "yes" or an item name completes the request.
 import re
 import sqlite3
 from dataclasses import dataclass
+from datetime import date, timedelta
 from typing import Optional
 
 import inventory
@@ -18,6 +19,7 @@ import inventory
 MAX_MESSAGE_LENGTH = 300
 MAX_QUANTITY = 100000
 MAX_NAME_LENGTH = 60
+REMINDER_DAYS = 3
 
 HELP_TEXT = (
     "You can say things like:\n"
@@ -25,6 +27,8 @@ HELP_TEXT = (
     "- Add 2 cartons of milk\n"
     "- I used 1 carton of milk\n"
     "- Remove milk\n"
+    "- Milk expires Dec 5\n"
+    "- What's expiring soon?\n"
     "- List my inventory"
 )
 
@@ -45,6 +49,8 @@ class Intent:
     unit: Optional[str] = None
     amount: Optional[str] = None  # ALL, UNCLEAR, INVALID or FRACTION
     problem: Optional[str] = None  # "negation" or "question" for unknown intents
+    expires: Optional[str] = None  # YYYY-MM-DD, or "" to clear the date
+    days: int = REMINDER_DAYS  # how far ahead "expiring" looks
 
 
 _NUMBER_WORDS = {
@@ -147,6 +153,119 @@ _REMOVE = re.compile(
 _NEGATION = re.compile(
     r"\b(?:not|never|don't|dont|didn't|didnt|haven't|havent|won't|wont|no longer)\b"
 )
+
+
+_MONTHS = "jan feb mar apr may jun jul aug sep oct nov dec".split()
+_MONTH = (
+    r"(?P<month>jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|"
+    r"aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)"
+)
+_DAY = r"(?P<day>\d{1,2})(?:st|nd|rd|th)?"
+_YEAR = r"(?:,? (?P<year>\d{4}))?"
+_CALENDAR_DATES = (
+    re.compile("^" + _MONTH + " " + _DAY + _YEAR + "$"),
+    re.compile("^" + _DAY + "(?: of)? " + _MONTH + _YEAR + "$"),
+    re.compile(r"^(?P<month>\d{1,2})/(?P<day>\d{1,2})(?:/(?P<year>\d{4}))?$"),
+    re.compile(r"^(?P<year>\d{4})-(?P<month>\d{2})-(?P<day>\d{2})$"),
+)
+
+_EXPIRING = re.compile(
+    r"^(?:what|what's|which|anything|is anything|show|list|do i have)\b.*\bexpir\w*"
+    r"(?: soon| today| tomorrow| this week| items?| food)?$"
+)
+_WHEN_EXPIRES = (
+    re.compile(r"^when (?:does|do|will|is|are) (?:(?:my|the) )?(?P<item>.+?) "
+               r"(?:expir\w*|go(?:ing)? bad)$"),
+    re.compile(r"^(?:what is |what's )?(?:the )?expiry(?: date)? (?:of|for) "
+               r"(?:(?:my|the) )?(?P<item>.+)$"),
+)
+_CLEAR_EXPIRY = re.compile(
+    r"^(?:remove|clear|delete) (?:the )?expiry(?: date)? (?:of|for|from|on) "
+    r"(?:(?:my|the) )?(?P<item>.+)$"
+)
+_SET_EXPIRY = (
+    re.compile(r"^(?:the )?expiry(?: date)? (?:of|for) (?:(?:my|the) )?(?P<item>.+?) is "
+               r"(?P<date>.+)$"),
+    re.compile(r"^(?:(?:my|the) )?(?P<item>.+?)(?:'s)? expiry(?: date)? is (?P<date>.+)$"),
+    re.compile(r"^set (?:the )?expiry(?: date)? (?:of|for) (?:(?:my|the) )?(?P<item>.+?) "
+               r"(?:to|as) (?P<date>.+)$"),
+    re.compile(r"^(?:(?:my|the) )?(?P<item>.+?) (?:expires?|will expire|is expiring|"
+               r"expired|goes bad)(?: on)? (?P<date>.+)$"),
+)
+# "add milk that expires tomorrow"
+_ADD_EXPIRY = re.compile(
+    r",? (?:(?:that|which) )?(?:expires?|expiring|expiry(?: date)?)(?: on)? (?P<date>.+)$"
+)
+
+
+def _today():
+    return date.today()
+
+
+def parse_date(text):
+    """Read a date such as "tomorrow", "in 3 days" or "Dec 5". Return None if unclear."""
+    text = text.strip(" .")
+    today = _today()
+    if text in ("today", "tomorrow", "yesterday"):
+        return today + timedelta(days={"today": 0, "tomorrow": 1, "yesterday": -1}[text])
+    match = re.match(r"^in (\w+) (day|week)s?$", text)
+    if match:
+        word = match.group(1)
+        count = 1 if word in ("a", "one") else _NUMBER_WORDS.get(word)
+        if count is None and word.isdigit() and len(word) <= 4:
+            count = int(word)
+        if count is None:
+            return None
+        return today + timedelta(days=count * (7 if match.group(2) == "week" else 1))
+    for pattern in _CALENDAR_DATES:
+        match = pattern.match(text)
+        if not match:
+            continue
+        month = match.group("month")
+        month = int(month) if month.isdigit() else _MONTHS.index(month[:3]) + 1
+        year = match.group("year")
+        try:
+            result = date(int(year or today.year), month, int(match.group("day")))
+            # Without a year, a date long past means next year ("Jan 5" said in December).
+            if not year and (today - result).days > 180:
+                result = result.replace(year=today.year + 1)
+        except ValueError:
+            return None
+        return result
+    return None
+
+
+def _date_text(day):
+    return "{} {}, {}".format(_MONTHS[day.month - 1].title(), day.day, day.year)
+
+
+def expiry_text(expires_on):
+    """Describe a stored expiry date in words, for example "expires in 2 days"."""
+    day = date.fromisoformat(expires_on)
+    left = (day - _today()).days
+    if left < 0:
+        return "expired {} day{} ago".format(-left, "" if left == -1 else "s")
+    if left == 0:
+        return "expires today"
+    if left == 1:
+        return "expires tomorrow"
+    if left <= 7:
+        return "expires in {} days".format(left)
+    return "expires " + _date_text(day)
+
+
+def _expiry_intent(item, when):
+    """Intent to set (when is text) or clear (when is None) an item's expiry date."""
+    intent = _parse_item("expiry", item)
+    if when is None:
+        intent.expires = ""
+        return intent
+    day = parse_date(when)
+    if day is None:
+        intent.amount = INVALID
+    else:
+        intent.expires = day.isoformat()
+    return intent
 
 
 def _clean(message):
@@ -282,6 +401,9 @@ def parse_intent(message):
 
     if _HELP.match(text):
         return Intent("help")
+    if _EXPIRING.match(text):
+        days = 7 if text.endswith("week") else REMINDER_DAYS
+        return Intent("expiring", days=days)
     without_left = _strip_suffixes(text)
     if any(p.match(text) or p.match(without_left) for p in _LIST):
         return Intent("list")
@@ -294,10 +416,24 @@ def parse_intent(message):
                 return Intent("list")
             return intent
 
+    for pattern in _WHEN_EXPIRES:
+        match = pattern.match(text)
+        # "the expiry date of milk is Dec 6" sets a date rather than asking for one.
+        if match and not any(p.match(text) for p in _SET_EXPIRY[:1]):
+            return _parse_item("when", match.group("item"))
+
     matched = None
+    clear = _CLEAR_EXPIRY.match(text)
+    dated = None
+    if not (_ADD.match(text) or _USE.match(text) or _REMOVE.match(text)):
+        dated = next(filter(None, (p.match(text) for p in _SET_EXPIRY)), None)
     out_of = _OUT_OF.match(text)
     partly = next(filter(None, (p.match(text) for p in _PARTLY_USED)), None)
-    if partly:
+    if clear:
+        matched = _expiry_intent(clear.group("item"), None)
+    elif dated:
+        matched = _expiry_intent(dated.group("item"), dated.group("date"))
+    elif partly:
         matched = Intent(
             "use", partly.group("item"), _FRACTIONS[partly.group("share")], amount=FRACTION
         )
@@ -305,7 +441,15 @@ def parse_intent(message):
         matched = _parse_item("use", out_of.group("rest"))
         matched.amount = ALL
     elif _ADD.match(text):
-        matched = _parse_item("add", _ADD.match(text).group("rest"))
+        rest = _ADD.match(text).group("rest")
+        expiry = _ADD_EXPIRY.search(rest)
+        matched = _parse_item("add", rest[: expiry.start()] if expiry else rest)
+        if expiry:
+            day = parse_date(expiry.group("date"))
+            if day is None:
+                matched.action, matched.amount = "expiry", INVALID
+            else:
+                matched.expires = day.isoformat()
     elif _USE.match(text):
         match = _USE.match(text)
         matched = _parse_item("use", match.group("rest"))
@@ -345,7 +489,10 @@ def _amount_text(quantity, unit):
 def _row_text(row):
     if row["quantity"] == 0:
         return "{}: out of stock".format(row["display_name"])
-    return "{}: {}".format(row["display_name"], _amount_text(row["quantity"], row["unit"]))
+    text = "{}: {}".format(row["display_name"], _amount_text(row["quantity"], row["unit"]))
+    if row.get("expires_on"):
+        text += " ({})".format(expiry_text(row["expires_on"]))
+    return text
 
 
 def _rows_text(rows):
@@ -386,6 +533,10 @@ def _request_text(intent):
     """Describe what will happen once the user confirms the item."""
     if intent.action == "remove":
         return "remove it"
+    if intent.action == "expiry":
+        if not intent.expires:
+            return "clear its expiry date"
+        return "set it to expire " + _date_text(date.fromisoformat(intent.expires))
     if intent.amount == ALL:
         return "mark it as used up"
     if intent.amount == FRACTION:
@@ -414,6 +565,7 @@ def _ask_which(intent, options, prefix=""):
         "quantity": intent.quantity,
         "unit": intent.unit,
         "amount": intent.amount,
+        "expires": intent.expires,
         "options": options,
     }
     return reply
@@ -438,7 +590,9 @@ def _which_unit(intent, rows):
     )
     if any(row["unit"] for row in rows):
         example = next(row["unit"] for row in rows if row["unit"])
-        phrase = "remove the {} of {}" if intent.action == "remove" else "I used 1 {} of {}"
+        phrase = {
+            "remove": "remove the {} of {}", "expiry": "the {} of {} expires tomorrow"
+        }.get(intent.action, "I used 1 {} of {}")
         text += "Name the unit, for example '{}', or use the inventory screen.".format(
             phrase.format(example, intent.name)
         )
@@ -498,13 +652,16 @@ def _add(intent, db_path):
         unit = exact[0]["unit"]
     elif exact and not any(row["unit"] is None for row in exact):
         return _which_unit(intent, exact)
-    row = inventory.add_item(intent.name, quantity, unit, source="chat", db_path=db_path)
+    row = inventory.add_item(
+        intent.name, quantity, unit, source="chat", db_path=db_path, expires_on=intent.expires
+    )
+    dated = " It {}.".format(expiry_text(row["expires_on"])) if intent.expires else ""
     return _reply(
         "Added {} to {}. You now have {}.".format(
             _amount_text(quantity, row["unit"]),
             row["display_name"],
             _amount_text(row["quantity"], row["unit"]),
-        ),
+        ) + dated,
         "add",
         True,
     )
@@ -593,10 +750,62 @@ def _remove(intent, db_path):
     )
 
 
+def _set_expiry(intent, db_path):
+    row, problem = _select_row(intent, db_path)
+    if problem:
+        return problem
+    if row["quantity"] == 0:
+        return _reply(
+            "You're out of {}, so there's nothing to date.".format(row["display_name"]),
+            "expiry",
+        )
+    inventory.set_expiry(
+        row["name"], intent.expires or None, unit=row["unit"] or "", db_path=db_path
+    )
+    if not intent.expires:
+        text = "Cleared the expiry date for {}.".format(row["display_name"])
+    else:
+        day = date.fromisoformat(intent.expires)
+        text = "Saved: {} expires {}.".format(row["display_name"], _date_text(day))
+        if day < _today():
+            text += " That date has already passed."
+    return _reply(text, "expiry", True)
+
+
+def _when(intent, db_path):
+    exact, similar = _lookup(intent.name, db_path)
+    rows = [row for row in exact or similar if row["quantity"] > 0]
+    if not rows:
+        return _reply("You don't have {} in stock.".format(intent.name), "expiry")
+    lines = [
+        "{}: {}".format(
+            row["display_name"],
+            expiry_text(row["expires_on"]) if row["expires_on"] else "no expiry date saved",
+        )
+        for row in rows
+    ]
+    return _reply("; ".join(lines) + ".", "expiry")
+
+
+def _expiring(intent, db_path):
+    rows = inventory.expiring_items(intent.days, today=_today(), db_path=db_path)
+    if rows:
+        lines = "\n".join("- " + _row_text(row) for row in rows)
+        return _reply("Check these:\n" + lines, "expiry")
+    text = "Nothing with a saved date has expired or expires in the next {} days.".format(
+        intent.days
+    )
+    if not any(row["expires_on"] for row in inventory.list_items(db_path)):
+        text = "No expiry dates are saved yet. Try 'Milk expires Dec 5'."
+    return _reply(text, "expiry")
+
+
 def _check_item(intent):
     """Return a reply explaining why the item request cannot be acted on, or None."""
     name = intent.name
-    if name in _VAGUE_NAMES:
+    if intent.action == "expiry" and intent.amount == INVALID:
+        text = "I couldn't read that date. Try 'Dec 5', '12/5' or 'in 3 days'."
+    elif name in _VAGUE_NAMES:
         if intent.action == "remove" and intent.amount == ALL:
             text = "I won't clear everything at once. Name one item to remove."
         else:
@@ -666,7 +875,7 @@ def _answer(message, pending):
 
     intent = Intent(
         pending["action"], chosen["name"], pending["quantity"], pending["unit"],
-        pending["amount"],
+        pending["amount"], expires=pending.get("expires"),
     )
     for part in parts[1:]:
         match = _USED_IT.match(part)
@@ -697,7 +906,8 @@ def handle_message(message, db_path=None, pending=None):
         return _reply("Okay, I didn't change anything.", "unknown")
     if answer == "repeat":
         waiting = Intent(
-            pending["action"], "", pending["quantity"], pending["unit"], pending["amount"]
+            pending["action"], "", pending["quantity"], pending["unit"], pending["amount"],
+            expires=pending.get("expires"),
         )
         return _ask_which(waiting, pending["options"], "I didn't change anything yet.\n")
 
@@ -717,11 +927,18 @@ def handle_message(message, db_path=None, pending=None):
     try:
         if intent.action == "list":
             return _list(db_path)
+        if intent.action == "expiring":
+            return _expiring(intent, db_path)
         # A confirmed answer names a stored item, so it needs no further checks on the name.
         problem = None if answer else _check_item(intent)
         if problem:
             return problem
-        handler = {"query": _query, "add": _add, "use": _use, "remove": _remove}
+        if intent.action == "when":
+            return _when(intent, db_path)
+        handler = {
+            "query": _query, "add": _add, "use": _use, "remove": _remove,
+            "expiry": _set_expiry,
+        }
         # Removing a counted amount ("remove 2 eggs") must not delete the whole item.
         if intent.action == "remove" and intent.quantity is not None:
             intent.action = "use"
