@@ -50,6 +50,7 @@ This writes to `inventory.db` in the project folder, which Git ignores.
 ## Chat limitations
 
 - One item per message, with no memory of earlier messages.
+- "Half the milk" means half of what is in stock; "half a carton" means 0.5 carton.
 - English phrasing that matches its rules; anything unclear leaves the inventory unchanged.
 - Item names must match, apart from case and simple plurals. Similar names are suggested.
 
