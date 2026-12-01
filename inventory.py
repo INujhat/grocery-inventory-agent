@@ -406,7 +406,14 @@ def _check_update(delta, set_to):
 def update_quantity(name, delta=None, set_to=None, unit=None, db_path=None):
     """Change an item's quantity by delta, or set it to set_to."""
     delta, set_to = _check_update(delta, set_to)
-    with _change(db_path, "changing " + normalize_name(name)) as connection:
+    key = normalize_name(name)
+    if delta is None:
+        description = "setting {} to {:g}".format(key, set_to)
+    elif delta < 0:
+        description = "using {:g} {}".format(-delta, key)
+    else:
+        description = "adding {:g} {}".format(delta, key)
+    with _change(db_path, description) as connection:
         return _update(connection, name, delta, set_to, unit)
 
 
@@ -416,7 +423,7 @@ def apply_changes(changes, db_path=None):
     Each change is a dictionary with "op" ("add", "use" or "remove"), "name", and
     optionally "unit", "quantity" and "expires_on". A use without a quantity uses all.
     """
-    with _change(db_path, "changing {} items".format(len(changes))) as connection:
+    with _change(db_path, "changing {} item{}".format(len(changes), "" if len(changes) == 1 else "s")) as connection:
         for change in changes:
             name, unit = change["name"], change.get("unit")
             quantity = change.get("quantity")
@@ -469,14 +476,43 @@ def set_batch_expiry(batch_id, expires_on, db_path=None):
         return _by_id(connection, batch["item_id"])
 
 
-def edit_item(name, quantity=None, dates=None, unit=None, db_path=None):
-    """Change a quantity and purchase dates together, so one undo reverses both.
+def _rename(connection, row, new_name):
+    """Give an item a new name; merge it into an item that already has that name and unit."""
+    key = normalize_name(new_name)
+    display_name = " ".join(new_name.strip(_TRIM).split())
+    other = connection.execute(
+        "SELECT id FROM inventory WHERE name = ? AND unit = ? AND id != ?",
+        (key, normalize_unit(row["unit"]), row["id"]),
+    ).fetchone()
+    if other is None:
+        connection.execute(
+            "UPDATE inventory SET name = ?, display_name = ?, updated_at = ? WHERE id = ?",
+            (key, display_name, _now(), row["id"]),
+        )
+        return row["id"]
+    current = connection.execute(
+        "SELECT quantity FROM inventory WHERE id = ?", (row["id"],)
+    ).fetchone()["quantity"]
+    connection.execute("UPDATE batches SET item_id = ? WHERE item_id = ?", (other["id"], row["id"]))
+    connection.execute(
+        "UPDATE inventory SET quantity = ROUND(quantity + ?, 6), updated_at = ? WHERE id = ?",
+        (current, _now(), other["id"]),
+    )
+    connection.execute("DELETE FROM inventory WHERE id = ?", (row["id"],))
+    return other["id"]
 
-    dates maps a batch id to a new expiry date or None.
+
+def edit_item(name, quantity=None, dates=None, unit=None, db_path=None, new_name=None):
+    """Change a quantity, purchase dates and name together, so one undo reverses all.
+
+    dates maps a batch id to a new expiry date or None. new_name renames the item; if an
+    item with that name and unit already exists, the two are merged.
     """
     prepared = {batch_id: _date(value) for batch_id, value in (dates or {}).items()}
     if quantity is not None:
         quantity = _number(quantity)
+    if new_name is not None:
+        normalize_name(new_name)
     with _change(db_path, "editing " + normalize_name(name)) as connection:
         row = _require(connection, name, unit)
         for batch_id, expiry in prepared.items():
@@ -486,8 +522,12 @@ def edit_item(name, quantity=None, dates=None, unit=None, db_path=None):
             )
         _refresh(connection, row["id"])
         if quantity is not None:
-            return _update(connection, name, None, quantity, unit)
-        return _by_id(connection, row["id"])
+            _update(connection, name, None, quantity, unit)
+        item_id = row["id"]
+        if new_name is not None:
+            item_id = _rename(connection, row, new_name)
+            _refresh(connection, item_id)
+        return _by_id(connection, item_id)
 
 
 def expiring_items(within_days=3, today=None, db_path=None):

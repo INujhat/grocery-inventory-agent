@@ -69,7 +69,7 @@ connect(db_path=None)              # context manager, used by inventory.py
 add_item(name, quantity=1, unit=None, source="manual", db_path=None, expires_on=None)  # -> row
 set_expiry(name, expires_on, unit=None, db_path=None, which="all")      # -> row
 set_batch_expiry(batch_id, expires_on, db_path=None)                     # -> row
-edit_item(name, quantity=None, dates=None, unit=None, db_path=None)      # -> row
+edit_item(name, quantity=None, dates=None, unit=None, db_path=None, new_name=None)  # -> row
 expiring_items(within_days=3, today=None, db_path=None)                  # -> [row + "due"]
 remove_expired(today=None, db_path=None)                                 # -> [display_name]
 apply_changes(changes, db_path=None)                                     # all or nothing
