@@ -204,7 +204,10 @@ def show_review():
             try:
                 save_reviewed_items(to_save)
             except ValueError:
-                check_note("Please check the items. Every item needs a name and a quantity above 0.")
+                check_note(
+                    "Please check the items. Every item needs a name and a quantity above 0. "
+                    "Units must be words like pack or lb, or left blank."
+                )
                 return
             except (sqlite3.Error, OSError):
                 check_note("I couldn't save just now. Your items are still here, so please try again.")
