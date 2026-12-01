@@ -90,6 +90,7 @@ handle_message(message, db_path=None)          # -> ChatReply
 5. Using more than is owned raises `InsufficientQuantityError` and changes nothing.
 6. A quantity of zero keeps the row, so the assistant can say you are out.
 7. Empty names, and negative, non-finite or non-numeric quantities, raise `ValueError`.
+   So does adding a new unit that contains no letter, such as `2`.
 8. `add_many` is all or nothing. In each item, `quantity` of `None` means 1, a `source` key
    overrides the argument, and unknown keys are ignored.
 
