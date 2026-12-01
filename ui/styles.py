@@ -1,11 +1,11 @@
-# Colors, fonts and chat bubbles from our mood board.
+# Colors, fonts, chat bubbles and the receipt card from our mood board.
 
 import html
 
 import streamlit as st
 
 # Colors (all from the mood board)
-BACKGROUND = "#FCFCFC"   # clean white (agent bubbles, date pill, buttons)
+BACKGROUND = "#FCFCFC"   # clean white (agent bubbles, cards, buttons)
 CREAM = "#F3E9E0"        # chat background
 SOFT_BLUE = "#9CABB6"    # avatar circle
 DEEP_BLUE = "#156082"    # header bar, user bubbles, outlines and buttons
@@ -16,18 +16,27 @@ TEXT = "#312D22"         # normal text
 HEADER_FONT = "Figtree"
 BODY_FONT = "Open Sans"
 
-# Shopping bag icon (a simple white outline drawing)
+# Shopping bag icon (decoration only, so screen readers skip it)
 BAG_ICON = (
-    '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="' + BACKGROUND + '"'
+    '<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="' + BACKGROUND + '"'
     ' stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
     '<path d="M5 8h14l-1.5 11h-11z"></path>'
     '<path d="M9 8V6a3 3 0 0 1 6 0v2"></path>'
     "</svg>"
 )
 
+# Receipt icon for the receipt card title (decoration only)
+RECEIPT_ICON = (
+    '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="' + DEEP_BLUE + '"'
+    ' stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+    '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"></path>'
+    '<path d="M9 8h6"></path><path d="M9 12h6"></path>'
+    "</svg>"
+)
+
 
 def apply_styles():
-    """Apply our colors, fonts and bubble styles to the page."""
+    """Apply our colors, fonts and styles to the page."""
 
     # Load the fonts
     font_link = (
@@ -36,7 +45,7 @@ def apply_styles():
         '&display=swap" rel="stylesheet">'
     )
 
-    # Set the colors, fonts and bubble styles
+    # Set the colors, fonts and styles
     style_rules = (
         "<style>"
         # Normal text and background
@@ -71,14 +80,52 @@ def apply_styles():
         # Timestamps (small text in the bottom-right corner of each bubble)
         ".bubble-time { font-size: 11px; text-align: right; margin-top: 4px; color: #5C574B; }"
         ".bubble-user .bubble-time { color: #DCE7EE !important; }"
-        # Shortcut buttons: clean white pills with a deep blue outline
+        # "Please check" note (warm tan)
+        ".check-note { background-color: #FBF3EC; border: 1.5px solid " + WARM_TAN + "; border-radius: 8px;"
+        " padding: 8px 12px; margin: 6px 0; font-size: 14px; color: #7A5238 !important; }"
+        # ----- Receipt card -----
+        # The white card with rounded corners and a soft shadow
+        ".st-key-receipt_card { background-color: " + BACKGROUND + "; border-radius: 16px; padding: 16px;"
+        " box-shadow: 0 6px 20px rgba(49, 45, 34, 0.12); margin: 6px 0; }"
+        # Title row: icon, "Your receipt" and the item count
+        ".receipt-title { display: flex; align-items: center; gap: 8px; }"
+        ".receipt-title-text { font-family: '" + HEADER_FONT + "', sans-serif; font-weight: 700;"
+        " font-size: 18px; color: " + DEEP_BLUE + " !important; }"
+        ".receipt-count { margin-left: auto; font-size: 13px; color: #5C574B !important; }"
+        # Small gray column labels (ITEM, QTY, UNIT)
+        ".receipt-label { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: 0.05em;"
+        " text-transform: uppercase; color: #5C574B !important; }"
+        # Highlighted row for an unsure item (warm tan)
+        "[class*='st-key-flag_'] { background-color: #FBF3EC; border: 1.5px solid " + WARM_TAN + ";"
+        " border-radius: 10px; padding: 8px; }"
+        ".flag-text { margin: 0 0 4px 0 !important; font-size: 13px; font-weight: 600; color: #7A5238 !important; }"
+        "[class*='st-key-flag_'] [data-testid='stMarkdownContainer'] { margin-bottom: 0 !important; }"
+
+        # Input boxes in the card: soft rounded borders, deep blue when selected
+        ".st-key-receipt_card [data-baseweb='input'] { border: 1px solid #C9D1D7 !important;"
+        " border-radius: 8px !important; background-color: white; }"
+        ".st-key-receipt_card [data-baseweb='input']:focus-within { border: 2px solid " + DEEP_BLUE + " !important; }"
+        # Hide the - / + buttons on the quantity boxes (simpler look)
+        "[data-testid='stNumberInputStepUp'], [data-testid='stNumberInputStepDown'] { display: none; }"
+        # The remove (x) buttons: no outline, just the icon
+        "[class*='st-key-remove_'] button { border: none !important; background-color: transparent !important;"
+        " min-height: 40px; }"
+        "[class*='st-key-remove_'] button * { color: #5C574B !important; }"
+        # ----- Buttons -----
+        # Shortcut and outlined buttons: clean white pills with a deep blue outline
         ".stButton button { background-color: " + BACKGROUND + "; border: 1.5px solid " + DEEP_BLUE + ";"
         " border-radius: 22px; min-height: 44px; }"
         ".stButton button p { color: " + DEEP_BLUE + " !important; font-weight: 600; }"
-        # Message box: one clear deep blue outline
+        # Main action buttons (like Save): filled deep blue
+        ".stButton button[data-testid='stBaseButton-primary'] { background-color: " + DEEP_BLUE + "; }"
+        ".stButton button[data-testid='stBaseButton-primary'] p { color: " + BACKGROUND + " !important; }"
+        # ----- Message box -----
+        # One clear deep blue outline
         "[data-testid='stChatInput'] { border: 1.5px solid " + DEEP_BLUE + " !important; border-radius: 0.75rem; }"
         # Remove Streamlit's own thin border inside the message box
         "[data-testid='stChatInput'] * { border-color: transparent !important; box-shadow: none !important; }"
+        # A soft blue glow when the message box is selected (helps keyboard users)
+        "[data-testid='stChatInput']:focus-within { box-shadow: 0 0 0 3px rgba(21, 96, 130, 0.3) !important; }"
         "</style>"
     )
 
@@ -125,3 +172,29 @@ def user_bubble(text, time=""):
         + '<div class="bubble-time">' + time + "</div></div></div>",
         unsafe_allow_html=True,
     )
+
+
+def check_note(text):
+    """Show a warm tan note asking the user to check something."""
+    st.markdown('<div class="check-note">' + html.escape(text) + "</div>", unsafe_allow_html=True)
+
+
+def receipt_title(count):
+    """Show the receipt card's title row: icon, "Your receipt" and the item count."""
+    word = "item" if count == 1 else "items"
+    st.markdown(
+        '<div class="receipt-title">' + RECEIPT_ICON
+        + '<span class="receipt-title-text">Your receipt</span>'
+        + '<span class="receipt-count">' + str(count) + " " + word + "</span></div>",
+        unsafe_allow_html=True,
+    )
+
+
+def receipt_label(column, text):
+    """Show a small gray column label, like ITEM, inside one column."""
+    column.markdown('<p class="receipt-label">' + html.escape(text) + "</p>", unsafe_allow_html=True)
+
+
+def flag_text(text):
+    """Show the small warm tan "Please check" message under an unsure item."""
+    st.markdown('<p class="flag-text">' + html.escape(text) + "</p>", unsafe_allow_html=True)

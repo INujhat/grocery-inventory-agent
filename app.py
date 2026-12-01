@@ -5,12 +5,24 @@ from datetime import date, datetime, timedelta
 import streamlit as st
 
 from chat_assistant import handle_message
-from ui.styles import agent_bubble, apply_styles, day_chip, show_header, user_bubble
+from inventory import add_many
+from ui.mock_data import fake_scan_receipt
+from ui.styles import (
+    agent_bubble,
+    apply_styles,
+    check_note,
+    day_chip,
+    flag_text,
+    receipt_label,
+    receipt_title,
+    show_header,
+    user_bubble,
+)
 
 # Page settings
 st.set_page_config(page_title="Grocery Agent", layout="centered")
 
-# Use our mood board colors, fonts and bubbles
+# Use our mood board colors, fonts and styles
 apply_styles()
 
 # Blue header bar at the top
@@ -24,6 +36,12 @@ WELCOME = (
     "and I'll update your inventory. You can also ask me anytime, "
     'like "Do I have eggs?"'
 )
+
+# Receipt items the scanner is less sure about than this get highlighted
+CHECK_BELOW = 0.6
+
+# Widths of the receipt columns: item, quantity, unit, remove button
+COLUMN_WIDTHS = [5, 2, 3, 1]
 
 
 def current_time():
@@ -74,11 +92,143 @@ def show_shortcut_buttons():
     right.button("Help", on_click=send_text, args=("help",), width="stretch")
 
 
-# Remember the conversation
+def nice_number(number):
+    """Show 6.0 as 6, but keep 1.5 as 1.5."""
+    if float(number).is_integer():
+        return str(int(number))
+    return str(number)
+
+
+def remove_item(item_id):
+    """Remove one item from the receipt being reviewed."""
+    st.session_state.pending_items = [
+        item for item in st.session_state.pending_items if item["id"] != item_id
+    ]
+    if not st.session_state.pending_items:
+        st.session_state.pending_items = None
+        st.session_state.messages.append(new_message("agent", "You removed every item, so I didn't save anything."))
+
+
+def show_receipt_row(item):
+    """Show one receipt item as a row: name, quantity, unit and a remove button."""
+    item_id = item["id"]
+    unsure = item["confidence"] is not None and item["confidence"] < CHECK_BELOW
+
+    # Unsure items get a warm tan highlighted box around their row
+    if unsure:
+        row_area = st.container(key="flag_" + item_id)
+    else:
+        row_area = st.container()
+
+    with row_area:
+        name_col, qty_col, unit_col, remove_col = st.columns(
+            COLUMN_WIDTHS, gap="small", vertical_alignment="center"
+        )
+        name_col.text_input(
+            "Item name", value=item["name"], key="name_" + item_id, label_visibility="collapsed"
+        )
+
+        # Whole numbers step by 1, numbers like 1.5 step by 0.5
+        if float(item["quantity"]).is_integer():
+            qty_col.number_input(
+                "Quantity", value=int(item["quantity"]), min_value=0, step=1,
+                key="qty_" + item_id, label_visibility="collapsed",
+            )
+        else:
+            qty_col.number_input(
+                "Quantity", value=float(item["quantity"]), min_value=0.0, step=0.5,
+                key="qty_" + item_id, label_visibility="collapsed",
+            )
+
+        unit_col.text_input(
+            "Unit", value=item["unit"] or "", placeholder="unit",
+            key="unit_" + item_id, label_visibility="collapsed",
+        )
+        remove_col.button(
+            ":material/close:", key="remove_" + item_id, help="Remove " + item["name"],
+            on_click=remove_item, args=(item_id,),
+        )
+
+        if unsure:
+            flag_text("Check this quantity: I wasn't sure how to read \"" + item["raw_text"] + "\" on the receipt.")
+
+
+def show_review():
+    """Show the receipt card with every item, plus Discard and Save."""
+    items = st.session_state.pending_items
+
+    with st.container(key="receipt_card"):
+        receipt_title(len(items))
+
+        # Small gray column labels
+        label_item, label_qty, label_unit, _ = st.columns(COLUMN_WIDTHS, gap="small")
+        receipt_label(label_item, "Item")
+        receipt_label(label_qty, "Qty")
+        receipt_label(label_unit, "Unit")
+
+        # One row per item
+        for item in items:
+            show_receipt_row(item)
+
+        # Discard and Save buttons
+        left, right = st.columns(2)
+        discard = left.button("Discard", key="discard_receipt", width="stretch")
+        word = "item" if len(items) == 1 else "items"
+        save = right.button(
+            "Save " + str(len(items)) + " " + word, type="primary", key="save_receipt", width="stretch"
+        )
+
+        if discard:
+            st.session_state.pending_items = None
+            st.session_state.messages.append(new_message("agent", "Okay, I didn't save anything."))
+            st.rerun()
+
+        if save:
+            # Read what the user typed in each row
+            to_save = []
+            for item in items:
+                name = st.session_state["name_" + item["id"]].strip()
+                quantity = st.session_state["qty_" + item["id"]]
+                unit = st.session_state["unit_" + item["id"]].strip() or None
+                if name == "":
+                    continue  # skip rows with no name
+                to_save.append({"name": name, "quantity": quantity, "unit": unit})
+
+            # Every item needs a quantity above 0
+            if any(item["quantity"] <= 0 for item in to_save):
+                check_note("Please check the items. Every item needs a quantity above 0.")
+                return
+
+            try:
+                # Later this becomes Nujhat's receipt_service.save_reviewed_items(to_save)
+                add_many(to_save)
+            except ValueError:
+                check_note("Please check the items. Every item needs a name and a quantity above 0.")
+                return
+
+            # Tell the user what was saved
+            lines = []
+            for item in to_save:
+                amount = nice_number(item["quantity"])
+                if item["unit"]:
+                    amount = amount + " " + item["unit"]
+                lines.append("- " + item["name"] + ": " + amount)
+            st.session_state.messages.append(
+                new_message("agent", "Saved " + str(len(to_save)) + " items to your inventory:\n" + "\n".join(lines))
+            )
+            st.session_state.pending_items = None
+            st.rerun()
+
+
+# Remember the conversation and any receipt waiting to be reviewed
 # (Streamlit reruns this file every time you click something,
-# so we save the messages to keep them.)
+# so we save these to keep them.)
 if "messages" not in st.session_state:
     st.session_state.messages = [new_message("agent", WELCOME)]
+if "pending_items" not in st.session_state:
+    st.session_state.pending_items = None
+if "review_number" not in st.session_state:
+    st.session_state.review_number = 0
 
 # Shortcut buttons pinned right above the message box.
 # st.bottom is the area Streamlit keeps at the bottom of the screen.
@@ -104,9 +254,17 @@ if message:
     for photo in message.files:
         # Show that a photo was sent
         st.session_state.messages.append(new_message("user", "Sent a photo: " + photo.name))
-        # Reading receipts comes later (Nujhat's scanner)
+
+        # Read the receipt (fake items for now, Nujhat's scanner later)
+        st.session_state.review_number += 1
+        items = fake_scan_receipt(photo)
+        for index, item in enumerate(items):
+            # Give each item its own ID so its boxes keep the right values
+            item["id"] = str(st.session_state.review_number) + "_" + str(index)
+        st.session_state.pending_items = items
+
         st.session_state.messages.append(
-            new_message("agent", "Got your photo! Reading receipts is coming soon.")
+            new_message("agent", "Here's what I found on your receipt. Change anything that's wrong, then tap Save.")
         )
 
 # Show every message as a bubble.
@@ -122,6 +280,10 @@ for msg in st.session_state.messages:
         agent_bubble(msg["text"], msg.get("time", ""))
     else:
         user_bubble(msg["text"], msg.get("time", ""))
+
+# If a receipt is waiting to be reviewed, show the receipt card under the conversation
+if st.session_state.pending_items:
+    show_review()
 
 # Safety net: if the pinned area wasn't available, show the buttons here instead
 if bottom_area is None:
