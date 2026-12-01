@@ -44,16 +44,17 @@ All are plain dictionaries.
 | `unit` | str or None | Normalized, for example `carton` |
 | `source` | str | `receipt`, `chat` or `manual`; set by the latest addition |
 | `updated_at` | str | ISO 8601, UTC |
-| `expires_on` | str or None | Expiry date, `YYYY-MM-DD` |
+| `expires_on` | str or None | Earliest expiry date among its purchases, `YYYY-MM-DD` |
+| `batches` | list | One `{id, quantity, expires_on}` per purchase, in the order they are used |
 
 ### ChatReply
 
 | Field | Type | Notes |
 |---|---|---|
 | `reply` | str | Text shown to the user |
-| `action` | str | `query`, `add`, `use`, `list`, `remove`, `expiry`, `help` or `unknown` |
+| `action` | str | `query`, `add`, `use`, `set`, `list`, `remove`, `expiry`, `undo`, `help` or `unknown` |
 | `changed` | bool | True if the inventory changed; refresh the UI |
-| `pending` | dict | Only present when asking which item was meant. Pass it back unchanged with the next message |
+| `pending` | dict | Only present when a question is waiting (which item, how much, which purchase, or yes/no). Pass it back unchanged with the next message |
 
 ## Functions
 
@@ -66,9 +67,14 @@ connect(db_path=None)              # context manager, used by inventory.py
 
 # inventory.py
 add_item(name, quantity=1, unit=None, source="manual", db_path=None, expires_on=None)  # -> row
-set_expiry(name, expires_on, unit=None, db_path=None)                    # -> row
-expiring_items(within_days=3, today=None, db_path=None)                  # -> [row]
-add_many(items, source="receipt", db_path=None)                          # -> [row]
+set_expiry(name, expires_on, unit=None, db_path=None, which="all")      # -> row
+set_batch_expiry(batch_id, expires_on, db_path=None)                     # -> row
+expiring_items(within_days=3, today=None, db_path=None)                  # -> [row + "due"]
+remove_expired(today=None, db_path=None)                                 # -> [display_name]
+apply_changes(changes, db_path=None)                                     # all or nothing
+undo_last(db_path=None)                                                  # -> description or None
+receipt_saved_at(fingerprint, db_path=None)                              # -> time or None
+add_many(items, source="receipt", db_path=None, receipt=None)            # -> [row]
 update_quantity(name, delta=None, set_to=None, unit=None, db_path=None)  # -> row
 remove_item(name, unit=None, db_path=None)                               # -> bool
 get_item(name, unit=None, db_path=None)                                  # -> row or None
@@ -99,7 +105,10 @@ handle_message(message, db_path=None, pending=None)  # -> ChatReply
 8. `add_many` is all or nothing. In each item, `quantity` of `None` means 1, a `source` key
    overrides the argument, and unknown keys are ignored.
 
-9. Merged stock keeps the earliest expiry date. The date is cleared at quantity zero.
-10. Older databases gain the `expires_on` column automatically.
+9. Each addition is a separate purchase with its own expiry date. Using an item takes from
+   the purchase expiring soonest, with undated purchases last.
+10. Older databases are upgraded automatically.
+11. The last 20 changes can be undone, newest first. `undo_last` raises `UndoError` if the
+    inventory was changed in another way since.
 
 All inventory errors subclass `inventory.InventoryError`.
