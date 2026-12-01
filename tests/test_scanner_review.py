@@ -31,7 +31,8 @@ def test_groceries_are_kept(line, name, quantity):
      "TAX 1 7.250% 0.50", "SALES TAX 0.50", "CASH 20.00", "CASH BACK 5.00",
      "CHANGE DUE 1.01", "VISA TEND 12.99", "DEBIT CARD 12.99", "BALANCE DUE 12.99",
      "YOU SAVED 2.00", "TOTAL SAVINGS 2.00", "COUPON 1.00", "AMOUNT PAID 12.99",
-     "QTY 2 5.98"],
+     "QTY 2 5.98", "GROCERY TAX (1.5%) 0.45", "FOOD TAX 0.45", "IL STATE TAX 6.25% 1.02",
+     "GROCERY TAX 1.5% 0.45 F"],
 )
 def test_summary_lines_are_skipped(line):
     assert parse_lines(line) == []
