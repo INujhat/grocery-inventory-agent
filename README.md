@@ -54,6 +54,13 @@ handle_message("I used 1 carton of milk")
 print(handle_message("Do I have milk?")["reply"])  # Yes. milk: 1 carton.
 ```
 
+## Expiry dates
+
+Set a date on the receipt review card, or in chat: "Milk expires Dec 5", "add 2 eggs that
+expire in 5 days", "What's expiring soon?". Slash dates are month/day. The app shows a
+reminder for items expired or expiring within 3 days. Nothing is sent while it is closed.
+Repeat purchases share one row, which keeps the earliest date.
+
 ## Chat limitations
 
 - One item per message. The only memory is the question "Which item did you mean?".

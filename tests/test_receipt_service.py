@@ -32,7 +32,7 @@ def test_save_uses_shared_inventory_contract(monkeypatch):
         def add_many(items, source="receipt", db_path=None):
             assert source == "receipt"
             assert db_path == "/tmp/test.db"
-            assert items == [{"name":"Eggs", "quantity":2, "unit":None}]
+            assert items == [{"name":"Eggs", "quantity":2, "unit":None, "expires_on":None}]
             return [{"name":"eggs", "quantity":2}]
     monkeypatch.setitem(sys.modules, "inventory", FakeInventory())
     assert len(receipt_service.save_reviewed_items([{"name":"Eggs", "quantity":2}],

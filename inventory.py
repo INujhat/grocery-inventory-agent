@@ -2,7 +2,7 @@
 
 import math
 import numbers
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 import db
 
@@ -124,6 +124,22 @@ def _round(value):
     return round(value, 6)
 
 
+def _date(value):
+    """Return an expiry date as YYYY-MM-DD text, or None if there is none."""
+    if value is None or value == "":
+        return None
+    if isinstance(value, datetime):
+        value = value.date()
+    if isinstance(value, date):
+        return value.isoformat()
+    if isinstance(value, str) and len(value) == 10:
+        try:
+            return date.fromisoformat(value).isoformat()
+        except ValueError:
+            pass
+    raise ValueError("Expiry date must be a date such as 2026-12-31.")
+
+
 def _now():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
@@ -153,18 +169,20 @@ def _find(connection, name, unit):
     return _to_dict(rows[0]) if rows else None
 
 
-def _prepare(name, quantity, unit, source):
+def _prepare(name, quantity, unit, source, expires_on=None):
     """Validate and normalize the values for one addition."""
     key = normalize_name(name)
     if source not in SOURCES:
         raise ValueError("Source must be one of: {}.".format(", ".join(SOURCES)))
     display_name = " ".join(name.strip(_TRIM).split())
-    return key, display_name, _number(quantity), normalize_unit(unit), source
+    return (
+        key, display_name, _number(quantity), normalize_unit(unit), source, _date(expires_on)
+    )
 
 
-def _add(connection, key, display_name, quantity, unit, source):
+def _add(connection, key, display_name, quantity, unit, source, expires_on):
     row = connection.execute(
-        "SELECT id, quantity FROM inventory WHERE name = ? AND unit = ?", (key, unit)
+        "SELECT id, quantity, expires_on FROM inventory WHERE name = ? AND unit = ?", (key, unit)
     ).fetchone()
     if row is None:
         # A number typed as a unit would read as "2 2s". Checked only for new rows, so
@@ -172,22 +190,27 @@ def _add(connection, key, display_name, quantity, unit, source):
         if unit and not any(character.isalpha() for character in unit):
             raise ValueError("Unit must be a word such as 'pack' or 'lb', or left blank.")
         cursor = connection.execute(
-            "INSERT INTO inventory (name, display_name, quantity, unit, source, updated_at) "
-            "VALUES (?, ?, ?, ?, ?, ?)",
-            (key, display_name, _round(quantity), unit, source, _now()),
+            "INSERT INTO inventory "
+            "(name, display_name, quantity, unit, source, updated_at, expires_on) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (key, display_name, _round(quantity), unit, source, _now(), expires_on),
         )
         return _by_id(connection, cursor.lastrowid)
     total = _number(_round(row["quantity"] + quantity))
+    # Keep the earliest date while older stock remains, so reminders are not late.
+    dates = [expires_on, row["expires_on"] if row["quantity"] > 0 else None]
+    expiry = min((d for d in dates if d), default=None) if total > 0 else None
     connection.execute(
-        "UPDATE inventory SET quantity = ?, source = ?, updated_at = ? WHERE id = ?",
-        (total, source, _now(), row["id"]),
+        "UPDATE inventory SET quantity = ?, source = ?, updated_at = ?, expires_on = ? "
+        "WHERE id = ?",
+        (total, source, _now(), expiry, row["id"]),
     )
     return _by_id(connection, row["id"])
 
 
-def add_item(name, quantity=1, unit=None, source="manual", db_path=None):
+def add_item(name, quantity=1, unit=None, source="manual", db_path=None, expires_on=None):
     """Add a quantity of an item, merging with a row of the same name and unit."""
-    values = _prepare(name, quantity, unit, source)
+    values = _prepare(name, quantity, unit, source, expires_on)
     with db.connect(db_path) as connection:
         return _add(connection, *values)
 
@@ -205,6 +228,7 @@ def add_many(items, source="receipt", db_path=None):
                 1 if quantity is None else quantity,
                 item.get("unit"),
                 item.get("source") or source,
+                item.get("expires_on"),
             )
         )
     with db.connect(db_path) as connection:
@@ -226,11 +250,39 @@ def update_quantity(name, delta=None, set_to=None, unit=None, db_path=None):
         new_quantity = _round(set_to if delta is None else row["quantity"] + delta)
         if new_quantity < 0:
             raise InsufficientQuantityError(row, -delta)
+        # Nothing is left to expire once the quantity reaches zero.
+        expiry = row["expires_on"] if new_quantity > 0 else None
         connection.execute(
-            "UPDATE inventory SET quantity = ?, updated_at = ? WHERE id = ?",
-            (_number(new_quantity), _now(), row["id"]),
+            "UPDATE inventory SET quantity = ?, updated_at = ?, expires_on = ? WHERE id = ?",
+            (_number(new_quantity), _now(), expiry, row["id"]),
         )
         return _by_id(connection, row["id"])
+
+
+def set_expiry(name, expires_on, unit=None, db_path=None):
+    """Set an item's expiry date, or clear it with None."""
+    expiry = _date(expires_on)
+    with db.connect(db_path) as connection:
+        row = _find(connection, name, unit)
+        if row is None:
+            raise ItemNotFoundError(normalize_name(name))
+        connection.execute(
+            "UPDATE inventory SET expires_on = ?, updated_at = ? WHERE id = ?",
+            (expiry, _now(), row["id"]),
+        )
+        return _by_id(connection, row["id"])
+
+
+def expiring_items(within_days=3, today=None, db_path=None):
+    """Return in-stock rows that have expired or expire within the given days."""
+    last = ((today or date.today()) + timedelta(days=within_days)).isoformat()
+    with db.connect(db_path) as connection:
+        rows = connection.execute(
+            "SELECT * FROM inventory WHERE quantity > 0 AND expires_on <= ? "
+            "ORDER BY expires_on, name",
+            (last,),
+        ).fetchall()
+    return [_to_dict(row) for row in rows]
 
 
 def remove_item(name, unit=None, db_path=None):

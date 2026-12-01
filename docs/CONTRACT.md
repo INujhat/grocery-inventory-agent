@@ -31,6 +31,7 @@ All are plain dictionaries.
 | `unit` | str or None | |
 | `raw_text` | str | Original receipt line |
 | `confidence` | number or None | |
+| `expires_on` | date, str or None | Optional, entered during review |
 
 ### Inventory row
 
@@ -43,13 +44,14 @@ All are plain dictionaries.
 | `unit` | str or None | Normalized, for example `carton` |
 | `source` | str | `receipt`, `chat` or `manual`; set by the latest addition |
 | `updated_at` | str | ISO 8601, UTC |
+| `expires_on` | str or None | Expiry date, `YYYY-MM-DD` |
 
 ### ChatReply
 
 | Field | Type | Notes |
 |---|---|---|
 | `reply` | str | Text shown to the user |
-| `action` | str | `query`, `add`, `use`, `list`, `remove`, `help` or `unknown` |
+| `action` | str | `query`, `add`, `use`, `list`, `remove`, `expiry`, `help` or `unknown` |
 | `changed` | bool | True if the inventory changed; refresh the UI |
 | `pending` | dict | Only present when asking which item was meant. Pass it back unchanged with the next message |
 
@@ -63,7 +65,9 @@ init_db(db_path=DEFAULT_DB_PATH)   # idempotent
 connect(db_path=None)              # context manager, used by inventory.py
 
 # inventory.py
-add_item(name, quantity=1, unit=None, source="manual", db_path=None)     # -> row
+add_item(name, quantity=1, unit=None, source="manual", db_path=None, expires_on=None)  # -> row
+set_expiry(name, expires_on, unit=None, db_path=None)                    # -> row
+expiring_items(within_days=3, today=None, db_path=None)                  # -> [row]
 add_many(items, source="receipt", db_path=None)                          # -> [row]
 update_quantity(name, delta=None, set_to=None, unit=None, db_path=None)  # -> row
 remove_item(name, unit=None, db_path=None)                               # -> bool
@@ -94,5 +98,8 @@ handle_message(message, db_path=None, pending=None)  # -> ChatReply
    So does adding a new unit that contains no letter, such as `2`.
 8. `add_many` is all or nothing. In each item, `quantity` of `None` means 1, a `source` key
    overrides the argument, and unknown keys are ignored.
+
+9. Merged stock keeps the earliest expiry date. The date is cleared at quantity zero.
+10. Older databases gain the `expires_on` column automatically.
 
 All inventory errors subclass `inventory.InventoryError`.

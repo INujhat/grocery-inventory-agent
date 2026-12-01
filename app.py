@@ -5,7 +5,8 @@ from datetime import date, datetime, timedelta
 
 import streamlit as st
 
-from chat_assistant import handle_message
+from chat_assistant import REMINDER_DAYS, expiry_text, handle_message
+from inventory import expiring_items
 from receipt_service import scan_receipt, save_reviewed_items
 from ui.styles import (
     agent_bubble,
@@ -150,6 +151,10 @@ def show_receipt_row(item):
             on_click=remove_item, args=(item_id,),
         )
 
+        st.date_input(
+            "Expiry date for " + item["name"] + " (optional)", value=None, key="expiry_" + item_id
+        )
+
         if unsure:
             flag_text("Check this quantity: I wasn't sure how to read \"" + item["raw_text"] + "\" on the receipt.")
 
@@ -191,7 +196,10 @@ def show_review():
                 name = st.session_state["name_" + item["id"]].strip()
                 quantity = st.session_state["qty_" + item["id"]]
                 unit = st.session_state["unit_" + item["id"]].strip() or None
-                to_save.append({"name": name, "quantity": quantity, "unit": unit})
+                expiry = st.session_state.get("expiry_" + item["id"])
+                to_save.append(
+                    {"name": name, "quantity": quantity, "unit": unit, "expires_on": expiry}
+                )
 
             # Don't silently drop rows: ask for a name, or removal with the x button
             if any(item["name"] == "" for item in to_save):
@@ -221,6 +229,8 @@ def show_review():
                 amount = nice_number(item["quantity"])
                 if item["unit"]:
                     amount = amount + " " + item["unit"]
+                if item["expires_on"]:
+                    amount = amount + " (" + expiry_text(item["expires_on"].isoformat()) + ")"
                 lines.append("- " + item["name"] + ": " + amount)
             st.session_state.messages.append(
                 new_message("agent", "Saved " + str(len(to_save)) + " " + word + " to your inventory:\n" + "\n".join(lines))
@@ -295,6 +305,22 @@ if message:
         st.session_state.messages.append(
             new_message("agent", "Here's what I found on your receipt. Change anything that's wrong, then tap Save.")
         )
+
+# Reminder: shown whenever something has expired or is about to
+def show_reminder():
+    """List items that are expired or expire within a few days."""
+    try:
+        rows = expiring_items(REMINDER_DAYS)
+    except (sqlite3.Error, OSError):
+        return
+    if rows:
+        items = "; ".join(
+            row["display_name"] + " " + expiry_text(row["expires_on"]) for row in rows
+        )
+        check_note("Expiry reminder: " + items + ".")
+
+
+show_reminder()
 
 # Show every message as a bubble.
 # Before the first message of each day, show a date pill like "Today".
