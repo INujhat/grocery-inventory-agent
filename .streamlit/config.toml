@@ -1,5 +1,9 @@
 # Streamlit's built-in colors and font, set to our mood board.
 
+[server]
+# Only this computer can open the app. Without this, others on the network could too.
+address = "localhost"
+
 [theme]
 primaryColor = "#156082"              # deep blue (send button)
 backgroundColor = "#F3E9E0"           # cream (page background)

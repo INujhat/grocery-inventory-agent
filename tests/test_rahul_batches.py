@@ -281,3 +281,82 @@ def test_what_to_buy_and_thanks(path):
     inv.add_item("milk", 0, db_path=path)
     assert "milk" in talk(path, "what do I need to buy?")["reply"]
     assert "welcome" in talk(path, "thanks")["reply"]
+
+
+def test_edit_item_renames_and_undo_restores(tmp_path):
+    path = tmp_path / "rename.db"
+    inv.add_item("PAPRIKA 007874225458 F", 1, db_path=path)
+    row = inv.edit_item("PAPRIKA 007874225458 F", new_name="Paprika", db_path=path)
+    assert (row["name"], row["display_name"]) == ("paprika", "Paprika")
+    assert inv.get_item("PAPRIKA 007874225458 F", db_path=path) is None
+    inv.undo_last(db_path=path)
+    assert inv.get_item("PAPRIKA 007874225458 F", db_path=path)["quantity"] == 1
+
+
+def test_edit_item_rename_with_quantity_and_merge(tmp_path):
+    path = tmp_path / "merge.db"
+    inv.add_item("Flour", 2, db_path=path, expires_on="2027-01-01")
+    inv.add_item("GV FLOUR 007874200398 F", 1, db_path=path)
+    row = inv.edit_item("GV FLOUR 007874200398 F", quantity=3, new_name="flour", db_path=path)
+    assert row["quantity"] == 5
+    assert sum(b["quantity"] for b in row["batches"]) == 5
+    assert len(inv.list_items(db_path=path)) == 1
+    with pytest.raises(ValueError):
+        inv.edit_item("Flour", new_name="  ", db_path=path)
+
+
+def test_undo_messages_describe_what_was_done(tmp_path):
+    path = tmp_path / "words.db"
+    inv.add_item("egg", 2, db_path=path)
+    inv.update_quantity("egg", delta=-1, db_path=path)
+    assert inv.undo_last(db_path=path) == "using 1 egg"
+    inv.update_quantity("egg", delta=3, db_path=path)
+    assert inv.undo_last(db_path=path) == "adding 3 egg"
+    inv.update_quantity("egg", set_to=7, db_path=path)
+    assert inv.undo_last(db_path=path) == "setting egg to 7"
+    inv.apply_changes([{"op": "add", "name": "milk", "quantity": 1}], db_path=path)
+    assert inv.undo_last(db_path=path) == "changing 1 item"
+
+
+def test_chat_undo_matches_the_action(tmp_path):
+    path = tmp_path / "chat.db"
+    chat.handle_message("Add 2 eggs", db_path=path)
+    chat.handle_message("Used 1 egg", db_path=path)
+    assert "using 1 egg" in chat.handle_message("undo", db_path=path)["reply"].lower()
+
+
+def test_rename_keeps_units_apart_and_survives_case_change(tmp_path):
+    path = tmp_path / "units.db"
+    inv.add_item("Milk", 1, unit="gallon", db_path=path)
+    inv.add_item("Whole", 2, unit="liter", db_path=path)
+    # Same name but a different unit is a different item, so no merge.
+    inv.edit_item("Whole", unit="liter", new_name="Milk", db_path=path)
+    assert sorted((r["name"], r["unit"], r["quantity"]) for r in inv.list_items(db_path=path)) == [
+        ("milk", "gallon", 1), ("milk", "liter", 2)]
+    # Fixing only the capital letters is not a merge with itself.
+    row = inv.edit_item("Milk", unit="liter", new_name="MILK", db_path=path)
+    assert (row["display_name"], row["quantity"]) == ("MILK", 2)
+
+
+def test_rename_to_same_name_and_unknown_item(tmp_path):
+    path = tmp_path / "same.db"
+    inv.add_item("Rice", 1, db_path=path)
+    assert inv.edit_item("Rice", new_name="Rice", db_path=path)["quantity"] == 1
+    with pytest.raises(inv.ItemNotFoundError):
+        inv.edit_item("Nothing", new_name="Something", db_path=path)
+    with pytest.raises(ValueError):
+        inv.edit_item("Rice", new_name=5, db_path=path)
+    assert [r["name"] for r in inv.list_items(db_path=path)] == ["rice"]
+
+
+def test_rename_edit_with_dates_is_one_undo_and_merge_undo_restores_both(tmp_path):
+    path = tmp_path / "undo.db"
+    inv.add_item("Flour", 2, db_path=path, expires_on="2027-01-01")
+    inv.add_item("GV FLOUR 1 F", 1, db_path=path, expires_on="2026-12-05")
+    before = sorted((r["name"], r["quantity"], r["expires_on"]) for r in inv.list_items(db_path=path))
+    batch = inv.get_item("GV FLOUR 1 F", db_path=path)["batches"][0]["id"]
+    row = inv.edit_item("GV FLOUR 1 F", quantity=4, dates={batch: "2026-12-09"},
+                        new_name="flour", db_path=path)
+    assert row["quantity"] == 6 and row["expires_on"] == "2026-12-09"
+    assert inv.undo_last(db_path=path) == "editing gv flour 1 f"
+    assert sorted((r["name"], r["quantity"], r["expires_on"]) for r in inv.list_items(db_path=path)) == before

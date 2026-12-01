@@ -6,8 +6,9 @@ from datetime import date, datetime, timedelta
 import streamlit as st
 
 from chat_assistant import REMINDER_DAYS, expiry_text, handle_message
-from inventory import expiring_items
-from receipt_service import scan_receipt, save_reviewed_items
+from inventory import expiring_items, receipt_saved_at
+from receipt_service import receipt_fingerprint, scan_receipt, save_reviewed_items
+from ui.inventory_editor import show_inventory_editor
 from ui.styles import (
     agent_bubble,
     apply_styles,
@@ -176,6 +177,15 @@ def show_review():
         for item in items:
             show_receipt_row(item)
 
+        # Warn before the same receipt is added a second time
+        fingerprint = st.session_state.get("receipt_fingerprint")
+        repeat_allowed = True
+        if fingerprint and receipt_saved_at(fingerprint):
+            check_note("You already saved this receipt. Saving again adds these items twice.")
+            repeat_allowed = st.checkbox(
+                "Save it again anyway", key="repeat_" + items[0]["id"]
+            )
+
         # Discard and Save buttons
         left, right = st.columns(2)
         discard = left.button("Discard", key="discard_receipt", width="stretch")
@@ -188,6 +198,10 @@ def show_review():
             st.session_state.pending_items = None
             st.session_state.messages.append(new_message("agent", "Okay, I didn't save anything."))
             st.rerun()
+
+        if save and not repeat_allowed:
+            check_note("Tick 'Save it again anyway', or tap Discard.")
+            return
 
         if save:
             # Read what the user typed in each row
@@ -212,7 +226,8 @@ def show_review():
                 return
 
             try:
-                save_reviewed_items(to_save)
+                extra = {"fingerprint": fingerprint} if fingerprint else {}
+                save_reviewed_items(to_save, **extra)
             except ValueError:
                 check_note(
                     "Please check the items. Every item needs a name and a quantity above 0. "
@@ -301,6 +316,7 @@ if message:
             # Give each item its own ID so its boxes keep the right values
             item["id"] = str(st.session_state.review_number) + "_" + str(index)
         st.session_state.pending_items = items
+        st.session_state.receipt_fingerprint = receipt_fingerprint(items)
 
         st.session_state.messages.append(
             new_message("agent", "Here's what I found on your receipt. Change anything that's wrong, then tap Save.")
@@ -315,12 +331,18 @@ def show_reminder():
         return
     if rows:
         items = "; ".join(
-            row["display_name"] + " " + expiry_text(row["expires_on"]) for row in rows
+            # Say how much is due when only part of the stock is
+            row["display_name"]
+            + (" ({:g} of {:g})".format(row["due"], row["quantity"])
+               if row["due"] < row["quantity"] else "")
+            + " " + expiry_text(row["expires_on"])
+            for row in rows
         )
         check_note("Expiry reminder: " + items + ".")
 
 
 show_reminder()
+show_inventory_editor()
 
 # Show every message as a bubble.
 # Before the first message of each day, show a date pill like "Today".

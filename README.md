@@ -54,6 +54,14 @@ handle_message("I used 1 carton of milk")
 print(handle_message("Do I have milk?")["reply"])  # Yes. milk: 1 carton.
 ```
 
+## Edit the inventory
+
+Open **Edit inventory** to change quantities and dates, add or remove items, or undo the
+last change. The app is reachable only from this computer.
+
+Saving a receipt that was saved before shows a warning. This compares the scanned lines,
+so a new photo that reads differently is not recognised.
+
 ## Expiry dates
 
 Set a date on the receipt review card, or in chat: "Milk expires Dec 5", "add 2 eggs that

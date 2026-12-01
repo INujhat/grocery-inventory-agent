@@ -4,6 +4,7 @@ The parser is deliberately isolated: Streamlit and chat modules should call this
 service, rather than importing OCR directly. This scanner is a prototype and can
 make mistakes, so all rows must be reviewed before saving.
 """
+import hashlib
 from io import BytesIO
 from pathlib import Path
 
@@ -54,7 +55,16 @@ def scan_receipt(uploaded_file):
     return output
 
 
-def save_reviewed_items(items, db_path=None):
+def receipt_fingerprint(items):
+    """Identify a receipt by what was scanned, so saving it twice can be noticed."""
+    lines = sorted(
+        "{}|{}".format(item.get("raw_text") or item.get("name"), item.get("quantity"))
+        for item in items
+    )
+    return hashlib.sha256("\n".join(lines).encode("utf-8")).hexdigest()
+
+
+def save_reviewed_items(items, db_path=None, fingerprint=None):
     """Save only user-reviewed receipt items to the team's shared inventory.
 
     inventory.add_many provides validation and atomic saves. Bad rows raise
@@ -74,4 +84,5 @@ def save_reviewed_items(items, db_path=None):
             "expires_on": row.get("expires_on"),
         })
     from inventory import add_many
-    return add_many(clean_items, source="receipt", db_path=db_path)
+    extra = {"receipt": fingerprint} if fingerprint else {}
+    return add_many(clean_items, source="receipt", db_path=db_path, **extra)
