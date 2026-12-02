@@ -57,7 +57,10 @@ def _is_payment_or_charge(value):
     return bool(re.search(
         r'^(?:AMEX|VISA|MASTERCARD|MASTER CARD|DISCOVER|DEBIT|CREDIT)\b'
         r'.*\b(?:TEND|TENDER|PAYMENT|PAID|CARD|CREDIT|DEBIT)\b'
-        r'|^(?:GROCERY|FOOD|STATE|SALES)\s+TAX\b', name
+        r'|^(?:GROCERY|FOOD|STATE|SALES)\s+TAX\b'
+        r'|^(?:CASH|EBT(?:\s+FOOD)?|SNAP)\s+(?:TEND|TENDER|PAYMENT|PAID)\b'
+        r'|^(?:CHANGE(?:\s+DUE)?|SUB\s*TOTAL|'
+        r'TOTAL(?:\s+DUE|\s+AMOUNT)?|TAX)$', name
     ))
 
 

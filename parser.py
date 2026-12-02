@@ -36,10 +36,32 @@ def ocr_image(image):
 # P3: Quantities are sometimes printed on a SECOND line after the product.
 # e.g., AVOCADOS ... 2.97 / 3 EA @ 0.99/EA.
 # Handles both '3 EA @ 0.99/EA' and '4 @ $2.49'.
+# Only a whole quantity-detail line can update the preceding product. An inline
+# product such as "2 @ 1.99 TOMATOES 3.98" must NOT modify the previous item.
 FOLLOWING_QUANTITY = re.compile(
-    r"(?i)^\s*(\d{1,2})\s*(?:EA|E4|64|PCS?)\s*(?:@|6|a)?\s*\$?([0-9]+[.,][0-9]{2})"
-    r"|^\s*(\d{1,2})\s*(?:@|x)\s*\$?([0-9]+[.,][0-9]{2})"
+    r"(?i)^\s*(\d{1,2})\s*(?:(?:EA|E4|64|PCS?)\s*(?:@|6|a)?|(?:@|x))"
+    r"\s*\$?(\d+[.,]\d{2})"
+    r"(?:(?:\s*/\s*|\s+)(?:EA|EACH|LB|PCS?))?"
+    r"(?:\s+\$?\d+[.,]\d{2})?"  # optional printed extended total
+    r"(?:\s+[A-Z])?\.?\s*$"  # optional flag or final punctuation
 )
+# Some retailers print an entire product on one line with the quantity and unit
+# price first. Keep it as its OWN product rather than treating it as a detail line.
+INLINE_QTY_ITEM = re.compile(
+    r"(?i)^\s*(\d{1,2})\s*@\s*\$?(\d+[.,]\d{2})\s+"
+    r"(.+?)\s+\$?(\d+[.,]\d{2})(?:\s+[A-Z])?\s*$"
+)
+# Anchored receipt payment/summary patterns; don't reject products such as
+# "TOTAL CEREAL" or "TAXI COOKIES" merely because of a word fragment.
+PAYMENT_SUMMARY = re.compile(
+    r"(?i)^\s*(?:(?:CASH|EBT(?:\s+FOOD)?|SNAP|AMEX|VISA|MASTERCARD|"
+    r"DISCOVER|DEBIT|CREDIT)(?:\s+(?:FOOD|CREDIT|DEBIT))?\s+"
+    r"(?:TEND(?:ER)?|PAY(?:MENT)?|PAID|RECEIVED)\b|"
+    r"CHANGE(?:\s+DUE)?(?=\s+\$?\d+[.,]\d{2}\b)|SUB\s*TOTAL\b|"
+    r"TOTAL(?:\s+DUE|\s+AMOUNT)?(?=\s+\$?\d+[.,]\d{2}\b)|"
+    r"TAX(?=\s*(?:[$\d.(]|$)))"
+)
+
 
 def similar_product(a, b, price_a, price_b):
     # Require identical unit prices and highly similar names to avoid merging
@@ -50,7 +72,12 @@ def similar_product(a, b, price_a, price_b):
     except (ValueError, TypeError):
         return False
     a, b = normalize_name(a), normalize_name(b)
-    return a == b or (min(len(a), len(b)) >= 12 and SequenceMatcher(None, a, b).ratio() >= 0.87)
+    if a == b:
+        return True
+    # Distinct printed numbers often identify distinct SKUs or product sizes.
+    if re.findall(r'\b\d+\b', a) != re.findall(r'\b\d+\b', b):
+        return False
+    return min(len(a), len(b)) >= 12 and SequenceMatcher(None, a, b).ratio() >= 0.87
 
 
 def normalize_name(value):
@@ -78,20 +105,40 @@ def parse_lines(text):
         line = raw.strip()
         if not line:
             continue
+        # Skip monetary summary lines before trying to interpret quantities.
+        if PAYMENT_SUMMARY.search(line):
+            continue
+        # A complete inline quantity/price/product/total line is a new product.
+        inline = INLINE_QTY_ITEM.fullmatch(line)
+        if inline:
+            qty = int(inline.group(1))
+            unit_price = float(inline.group(2).replace(',', '.'))
+            raw_name = inline.group(3)
+            total_price = float(inline.group(4).replace(',', '.'))
+            if (1 <= qty <= 100 and abs(qty * unit_price - total_price) <= 0.03
+                    and not (SKIP.search(raw_name) or NON_PRODUCT.search(raw_name)
+                             or is_label_line(raw_name) or TAX_LINE.search(raw_name))):
+                name = normalize_name(raw_name)
+                if name and len(re.sub(r'[^A-Za-z]', '', name)) >= 3:
+                    rows.append({'item': name, 'quantity': qty,
+                                 'price': f'{total_price:.2f}'})
+                    continue
         # Receipt quantity detail printed *below* the purchased item.
-        qty_line = FOLLOWING_QUANTITY.match(line)
-        if qty_line and rows:
-            qty = int(qty_line.group(1) or qty_line.group(3))
-            unit_price = float((qty_line.group(2) or qty_line.group(4)).replace(',', '.'))
-            previous = rows[-1]
-            try:
-                total = float(previous['price'])
-            except (ValueError, TypeError):
-                total = -1
-            # Only attach quantity if extended total matches, avoiding
-            # linking an unrelated fee or number to the previous item.
-            if 1 < qty <= 100 and abs(total - qty * unit_price) <= 0.03:
-                previous['quantity'] = qty
+        qty_line = FOLLOWING_QUANTITY.fullmatch(line)
+        if qty_line:
+            # Quantity-only lines are not products, even if they appear first.
+            # Never allow their unit price to be parsed as a fake grocery.
+            if rows:
+                qty = int(qty_line.group(1))
+                unit_price = float(qty_line.group(2).replace(',', '.'))
+                previous = rows[-1]
+                try:
+                    total = float(previous['price'])
+                except (ValueError, TypeError):
+                    total = -1
+                # Only attach quantity if the preceding total matches.
+                if 1 < qty <= 100 and abs(total - qty * unit_price) <= 0.03:
+                    previous['quantity'] = qty
             continue
         if (len(line) < 4 or SKIP.search(line) or NON_PRODUCT.search(line)
                 or is_label_line(line) or TAX_LINE.search(line)):
