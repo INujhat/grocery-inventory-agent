@@ -1,3 +1,4 @@
+import sqlite3
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -85,6 +86,36 @@ def test_change_quantity_and_date_then_undo():
     press(chat, "Undo")
     assert stock() == {"milk": 3}
     assert inv.get_item("milk")["expires_on"] is None
+
+
+@pytest.mark.parametrize(
+    "problem, expected",
+    [
+        (None, "There is nothing to undo."),
+        (inv.InventoryError("changed"),
+         "I can't undo that, because your inventory changed in another way since."),
+        (sqlite3.Error("locked"), "I couldn't undo just now. Please try again."),
+    ],
+)
+def test_undo_says_what_happened(monkeypatch, problem, expected):
+    if problem is not None:
+        # A pretend undo that fails on purpose, to check the message the user sees
+        def broken_undo(*args, **kwargs):
+            raise problem
+
+        monkeypatch.setattr(inv, "undo_last", broken_undo)
+    chat = open_app(inventory_done="Updated Milk. You have 2.")
+    press(chat, "Undo")
+    assert chat.session_state["messages"][-1]["text"] == expected
+
+
+def test_my_inventory_opens_on_the_first_tap():
+    inv.add_item("Milk", 3)
+    at = open_app()
+    press(at, "My inventory")
+    labels = [b.label for b in at.button]
+    assert "+ Add an item" in labels
+    assert "Change Milk" in [b.help for b in at.button]
 
 
 def test_add_and_remove():
