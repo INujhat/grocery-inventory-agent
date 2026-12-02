@@ -271,7 +271,11 @@ def show_review():
                     amount = amount + " (" + expiry_text(item["expires_on"].isoformat()) + ")"
                 lines.append("- " + item["name"] + ": " + amount)
             st.session_state.messages.append(
-                new_message("agent", "Saved " + str(len(to_save)) + " " + word + " to your inventory:\n" + "\n".join(lines))
+                new_message(
+                    "agent",
+                    "Saved " + str(len(to_save)) + " " + word + " to your inventory:\n" + "\n".join(lines),
+                    can_undo=True,
+                )
             )
             st.session_state.pending_items = None
             st.rerun()

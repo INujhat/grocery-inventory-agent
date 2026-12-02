@@ -163,9 +163,22 @@ def test_add_rejects_unknown_source(path):
 
 
 def test_overflowing_total_is_rejected(path):
-    inv.add_item("milk", 1e308, db_path=path)
+    inv.add_item("milk", 60000, db_path=path)
     with pytest.raises(ValueError):
-        inv.add_item("milk", 1e308, db_path=path)
+        inv.add_item("milk", 60000, db_path=path)
+    assert inv.get_item("milk", db_path=path)["quantity"] == 60000
+
+
+def test_quantity_and_name_limits(path):
+    with pytest.raises(ValueError):
+        inv.add_item("milk", inv.MAX_QUANTITY + 1, db_path=path)
+    with pytest.raises(ValueError):
+        inv.add_item("a" * (inv.MAX_NAME_LENGTH + 1), 1, db_path=path)
+    inv.add_item("a" * inv.MAX_NAME_LENGTH, inv.MAX_QUANTITY, db_path=path)
+    inv.add_item("milk", 1, db_path=path)
+    with pytest.raises(ValueError):
+        inv.edit_item("milk", new_name="b" * (inv.MAX_NAME_LENGTH + 1), db_path=path)
+    assert inv.get_item("milk", db_path=path)["quantity"] == 1
 
 
 def test_add_many_merges_defaults_and_ignores_extra_keys(path):
@@ -211,3 +224,27 @@ def test_names_are_not_interpreted_as_sql(path):
     name = "x'; DROP TABLE inventory; --"
     inv.add_item(name, db_path=path)
     assert inv.get_item(name, db_path=path) is not None
+
+
+def test_receipt_line_without_unit_joins_the_item_that_has_one(path):
+    inv.add_item("milk", 2, "carton", db_path=path)
+    inv.add_many([{"name": "MILK", "quantity": 1}], db_path=path)
+    rows = inv.list_items(path)
+    assert [(r["name"], r["unit"], r["quantity"]) for r in rows] == [("milk", "carton", 3)]
+    assert inv.undo_last(db_path=path)
+    assert [r["quantity"] for r in inv.list_items(path)] == [2]
+
+
+def test_receipt_line_stays_separate_when_it_could_join_two_items(path):
+    inv.add_item("milk", 1, "carton", db_path=path)
+    inv.add_item("milk", 1, "gallon", db_path=path)
+    inv.add_many([{"name": "milk", "quantity": 1}], db_path=path)
+    assert len(inv.list_items(path)) == 3
+
+
+def test_manual_and_chat_additions_without_unit_stay_separate(path):
+    inv.add_item("milk", 2, "carton", db_path=path)
+    inv.add_item("milk", 1, db_path=path)
+    inv.add_item("milk", 1, source="chat", db_path=path)
+    by_unit = {r["unit"]: r["quantity"] for r in inv.list_items(path)}
+    assert by_unit == {"carton": 2, None: 2}

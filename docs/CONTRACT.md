@@ -1,7 +1,7 @@
 # Shared module contract
 
-**Status: Proposed.** This becomes binding once all four team members approve it. After
-that, it changes only through a pull request that everyone approves.
+**Status: In use.** The modules below are implemented and tested. It changes only through a
+pull request that everyone approves.
 
 ## Architecture
 
@@ -82,9 +82,10 @@ get_item(name, unit=None, db_path=None)                                  # -> ro
 list_items(db_path=None)                                                 # -> [row]
 normalize_name(name)                                                     # -> str
 
-# receipt_service.py (not yet implemented)
-scan_receipt(uploaded_file)                    # -> [ReceiptItem]
-save_reviewed_items(items, db_path=None)       # calls add_many
+# receipt_service.py
+scan_receipt(uploaded_file)                    # -> [ReceiptItem]; raises ValueError for unreadable images
+receipt_fingerprint(items)                     # -> str, identifies a scanned receipt
+save_reviewed_items(items, db_path=None, fingerprint=None)  # calls add_many
 
 # chat_assistant.py
 handle_message(message, db_path=None, pending=None)  # -> ChatReply
@@ -93,7 +94,8 @@ handle_message(message, db_path=None, pending=None)  # -> ChatReply
 ## Behaviour
 
 1. Items merge when normalized name **and** normalized unit match. Names ignore case,
-   extra spaces and simple plurals: `Eggs` and `egg` are one item.
+   extra spaces and simple plurals: `Eggs` and `egg` are one item. Exception: an addition with
+   `source="receipt"` and no unit joins the item of that name when it has exactly one unit.
 2. `unit=None` means "no unit" when adding. When looking up, updating or removing, it means
    "unspecified"; pass `unit=""` to select the item without a unit.
 3. If an unspecified unit matches more than one row, `AmbiguousItemError` is raised.
@@ -102,7 +104,8 @@ handle_message(message, db_path=None, pending=None)  # -> ChatReply
 5. Using more than is owned raises `InsufficientQuantityError` and changes nothing.
 6. A quantity of zero keeps the row, so the assistant can say you are out.
 7. Empty names, and negative, non-finite or non-numeric quantities, raise `ValueError`.
-   So does adding a new unit that contains no letter, such as `2`.
+   So do names longer than `MAX_NAME_LENGTH` (60), quantities above `MAX_QUANTITY` (100000),
+   and adding a new unit that contains no letter, such as `2`.
 8. `add_many` is all or nothing. In each item, `quantity` of `None` means 1, a `source` key
    overrides the argument, and unknown keys are ignored.
 

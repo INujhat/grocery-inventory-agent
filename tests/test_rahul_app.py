@@ -91,3 +91,12 @@ def test_new_upload_does_not_replace_unsaved_receipt(waiting, expected):
     at.run()
     assert not at.exception
     assert [i["name"] for i in at.session_state["pending_items"]] == [expected]
+
+
+def test_receipt_save_offers_undo_and_undo_removes_the_items():
+    at = review("Eggs", "Milk")
+    save(at)
+    assert at.session_state["messages"][-1]["can_undo"] is True
+    next(b for b in at.button if b.label == "Undo").click().run()
+    assert not at.exception
+    assert inventory.list_items() == []

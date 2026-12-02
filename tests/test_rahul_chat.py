@@ -296,3 +296,19 @@ def test_runs_without_streamlit():
     code = "import sys, chat_assistant; sys.exit('streamlit' in sys.modules)"
     root = Path(chat.__file__).parent
     assert subprocess.run([sys.executable, "-c", code], cwd=root).returncode == 0
+
+
+def test_amounts_are_shown_with_at_most_two_decimals(path):
+    say(path, "add 1.5 gallon of juice")
+    reply = say(path, "I drank 500 ml of juice")
+    assert "0.13 gallon" in reply["reply"]
+    assert "1.37 gallons left" in reply["reply"]
+    assert "1.367914" not in reply["reply"]
+    # Stored amounts keep full precision
+    assert inv.get_item("juice", db_path=path)["quantity"] == pytest.approx(1.367914)
+
+
+def test_tiny_amounts_are_not_shown_as_zero():
+    assert chat._number_text(0.004) == "0.004"
+    assert chat._number_text(3.0) == "3"
+    assert chat._number_text(1.5) == "1.5"

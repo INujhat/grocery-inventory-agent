@@ -116,6 +116,16 @@ def normalize_unit(unit):
     return _UNIT_ALIASES.get(singular, singular)
 
 
+# Largest quantity and longest name accepted; the chat assistant uses the same limits.
+MAX_QUANTITY = 100000
+MAX_NAME_LENGTH = 60
+
+
+def _check_name(display_name):
+    if len(display_name) > MAX_NAME_LENGTH:
+        raise ValueError("Item name must be at most {} characters.".format(MAX_NAME_LENGTH))
+
+
 def _number(value, allow_negative=False):
     if isinstance(value, bool) or not isinstance(value, numbers.Real):
         raise ValueError("Quantity must be a number.")
@@ -124,6 +134,8 @@ def _number(value, allow_negative=False):
         raise ValueError("Quantity must be a finite number.")
     if value < 0 and not allow_negative:
         raise ValueError("Quantity must not be negative.")
+    if abs(value) > MAX_QUANTITY:
+        raise ValueError("Quantity must be at most {}.".format(MAX_QUANTITY))
     return value
 
 
@@ -289,6 +301,7 @@ def _prepare(name, quantity, unit, source, expires_on=None):
     if source not in SOURCES:
         raise ValueError("Source must be one of: {}.".format(", ".join(SOURCES)))
     display_name = " ".join(name.strip(_TRIM).split())
+    _check_name(display_name)
     return (
         key, display_name, _number(quantity), normalize_unit(unit), source, _date(expires_on)
     )
@@ -298,6 +311,14 @@ def _add(connection, key, display_name, quantity, unit, source, expires_on):
     row = connection.execute(
         "SELECT id, quantity FROM inventory WHERE name = ? AND unit = ?", (key, unit)
     ).fetchone()
+    if row is None and unit == "" and source == "receipt":
+        # A receipt line has no unit. If the item is already stored with one unit, add to
+        # that item instead of creating a second line (milk with no unit next to milk in cartons).
+        with_unit = connection.execute(
+            "SELECT id, quantity FROM inventory WHERE name = ? AND unit != ''", (key,)
+        ).fetchall()
+        if len(with_unit) == 1:
+            row = with_unit[0]
     if row is None:
         # A number typed as a unit would read as "2 2s". Checked only for new rows, so
         # rows saved before this rule can still be changed.
@@ -513,6 +534,7 @@ def edit_item(name, quantity=None, dates=None, unit=None, db_path=None, new_name
         quantity = _number(quantity)
     if new_name is not None:
         normalize_name(new_name)
+        _check_name(" ".join(new_name.strip(_TRIM).split()))
     with _change(db_path, "editing " + normalize_name(name)) as connection:
         row = _require(connection, name, unit)
         for batch_id, expiry in prepared.items():

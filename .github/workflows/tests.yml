@@ -22,5 +22,4 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - run: pip install -r requirements-dev.txt -r requirements-scanner.txt
-      # Exit code 5 means no tests were collected, which is expected before any exist.
-      - run: pytest || [ $? -eq 5 ]
+      - run: pytest
