@@ -153,10 +153,14 @@ def test_app_saves_date_and_shows_reminder(tmp_path, monkeypatch):
          "confidence": None}
     ]
     at.run()
-    assert not any("Expiry reminder" in m.value for m in at.markdown)
+    # No "Heads up" bubble before anything is saved
+    assert not any("Heads up" in m.value for m in at.markdown)
     tomorrow = date.today() + timedelta(days=1)
     at.date_input(key="expiry_1_0").set_value(tomorrow).run()
     next(b for b in at.button if b.label.startswith("Save")).click().run()
     assert not at.exception
     assert expiry(None) == tomorrow.isoformat()
-    assert any("Expiry reminder: Milk expires tomorrow" in m.value for m in at.markdown)
+    # The "Heads up" bubble shows the reminder
+    assert any(
+        "Heads up" in m.value and "Milk expires tomorrow" in m.value for m in at.markdown
+    )

@@ -5,18 +5,21 @@ from datetime import date, datetime, timedelta
 
 import streamlit as st
 
+import inventory
 from chat_assistant import REMINDER_DAYS, expiry_text, handle_message
-from inventory import expiring_items, receipt_saved_at
+from inventory import expiring_items, receipt_saved_at, undo_last
 from receipt_service import receipt_fingerprint, scan_receipt, save_reviewed_items
-from ui.inventory_editor import show_inventory_editor
+from ui.inventory_editor import inventory_dialog, open_inventory
 from ui.styles import (
     agent_bubble,
+    apply_extra_styles,
     apply_styles,
     check_note,
     day_chip,
     flag_text,
     receipt_label,
     receipt_title,
+    reminder_bubble,
     show_header,
     user_bubble,
 )
@@ -26,6 +29,7 @@ st.set_page_config(page_title="Grocery Agent", layout="centered")
 
 # Use our mood board colors, fonts and styles
 apply_styles()
+apply_extra_styles()
 
 # Blue header bar at the top
 show_header()
@@ -65,9 +69,10 @@ def day_label(saved_date):
     return the_day.strftime("%b") + " " + str(the_day.day)
 
 
-def new_message(role, text):
-    """Make a message with its text, time and date."""
-    return {"role": role, "text": text, "time": current_time(), "date": today()}
+def new_message(role, text, can_undo=False):
+    """Make a message with its text, time and date.
+    can_undo=True means an Undo link can show under it."""
+    return {"role": role, "text": text, "time": current_time(), "date": today(), "can_undo": can_undo}
 
 
 def send_text(text):
@@ -76,7 +81,23 @@ def send_text(text):
     # If the assistant asked which item was meant, send that question back with the answer
     reply = handle_message(text, pending=st.session_state.get("chat_pending"))
     st.session_state.chat_pending = reply.get("pending")
-    st.session_state.messages.append(new_message("agent", reply["reply"]))
+    # Offer Undo when the message changed the inventory (but not after an undo)
+    can_undo = bool(reply.get("changed")) and reply.get("action") != "undo"
+    st.session_state.messages.append(new_message("agent", reply["reply"], can_undo))
+
+
+def undo_change():
+    """Undo the last change to the inventory and say what was undone."""
+    try:
+        result = undo_last()
+    except inventory.InventoryError:
+        text = "I can't undo that, because your inventory changed in another way since."
+    except (sqlite3.Error, OSError):
+        text = "I couldn't undo just now. Please try again."
+    else:
+        text = "Undone: " + result + "." if result else "There is nothing to undo."
+    st.session_state.messages.append(new_message("user", "Undo"))
+    st.session_state.messages.append(new_message("agent", text))
 
 
 def scan_receipt_tip():
@@ -88,11 +109,13 @@ def scan_receipt_tip():
 
 
 def show_shortcut_buttons():
-    """Show the three shortcut buttons side by side."""
+    """Show the three shortcut buttons side by side.
+    Returns True when My inventory was tapped."""
     left, middle, right = st.columns(3)
     left.button("Scan receipt", on_click=scan_receipt_tip, width="stretch")
-    middle.button("My inventory", on_click=send_text, args=("List my inventory",), width="stretch")
+    inventory_tapped = middle.button("My inventory", on_click=open_inventory, width="stretch")
     right.button("Help", on_click=send_text, args=("help",), width="stretch")
+    return inventory_tapped
 
 
 def nice_number(number):
@@ -254,6 +277,38 @@ def show_review():
             st.rerun()
 
 
+def add_reminder():
+    """Add a "Heads up" bubble to the chat when something expires soon.
+    It's only added again when a different item or date starts expiring,
+    so renaming an item or changing how many you have doesn't repeat it."""
+    try:
+        rows = expiring_items(REMINDER_DAYS)
+    except (sqlite3.Error, OSError):
+        return
+    if not rows:
+        st.session_state.last_reminder = None  # nothing expiring now, so a later one shows again
+
+        return
+
+    # What is expiring: each date and how many are due then (names and ids are left out,
+    # so renaming an item doesn't count as a new reminder)
+    expiring = sorted((row["expires_on"], row["due"]) for row in rows)
+
+    if st.session_state.get("last_reminder") == expiring:
+        return
+    st.session_state.last_reminder = expiring
+
+    text = "; ".join(
+        # Say how much is due when only part of the stock is
+        row["display_name"]
+        + (" ({:g} of {:g})".format(row["due"], row["quantity"])
+           if row["due"] < row["quantity"] else "")
+        + " " + expiry_text(row["expires_on"])
+        for row in rows
+    )
+    st.session_state.messages.append(new_message("reminder", text))
+
+
 # Remember the conversation and any receipt waiting to be reviewed
 # (Streamlit reruns this file every time you click something,
 # so we save these to keep them.)
@@ -264,14 +319,20 @@ if "pending_items" not in st.session_state:
 if "review_number" not in st.session_state:
     st.session_state.review_number = 0
 
+# A change made in the My inventory pop-up shows up in the chat, with Undo
+inventory_message = st.session_state.pop("inventory_done", None)
+if inventory_message:
+    st.session_state.messages.append(new_message("agent", inventory_message, can_undo=True))
+
 # Shortcut buttons pinned right above the message box.
 # st.bottom is the area Streamlit keeps at the bottom of the screen.
 # Safety net: if it ever doesn't exist, bottom_area is None and the
 # buttons are shown inside the conversation instead (see the end of this file).
+inventory_tapped = False
 bottom_area = getattr(st, "bottom", None)
 if bottom_area is not None:
     with bottom_area:
-        show_shortcut_buttons()
+        inventory_tapped = show_shortcut_buttons()
 
 # Message bar at the bottom: attach button, message box and send button
 message = st.chat_input(
@@ -322,32 +383,21 @@ if message:
             new_message("agent", "Here's what I found on your receipt. Change anything that's wrong, then tap Save.")
         )
 
-# Reminder: shown whenever something has expired or is about to
-def show_reminder():
-    """List items that are expired or expire within a few days."""
-    try:
-        rows = expiring_items(REMINDER_DAYS)
-    except (sqlite3.Error, OSError):
-        return
-    if rows:
-        items = "; ".join(
-            # Say how much is due when only part of the stock is
-            row["display_name"]
-            + (" ({:g} of {:g})".format(row["due"], row["quantity"])
-               if row["due"] < row["quantity"] else "")
-            + " " + expiry_text(row["expires_on"])
-            for row in rows
-        )
-        check_note("Expiry reminder: " + items + ".")
+# Expiry reminder, shown as a "Heads up" bubble in the chat
+add_reminder()
 
-
-show_reminder()
-show_inventory_editor()
+# Undo shows only under the newest change since the user last wrote something
+undo_index = None
+for index, msg in enumerate(st.session_state.messages):
+    if msg["role"] == "user":
+        undo_index = None
+    elif msg.get("can_undo"):
+        undo_index = index
 
 # Show every message as a bubble.
 # Before the first message of each day, show a date pill like "Today".
 last_date = None
-for msg in st.session_state.messages:
+for index, msg in enumerate(st.session_state.messages):
     msg_date = msg.get("date", today())
     if msg_date != last_date:
         day_chip(day_label(msg_date))
@@ -355,6 +405,10 @@ for msg in st.session_state.messages:
 
     if msg["role"] == "agent":
         agent_bubble(msg["text"], msg.get("time", ""))
+        if index == undo_index:
+            st.button("Undo", key="undo_" + str(index), type="tertiary", on_click=undo_change)
+    elif msg["role"] == "reminder":
+        reminder_bubble(msg["text"], msg.get("time", ""))
     else:
         user_bubble(msg["text"], msg.get("time", ""))
 
@@ -364,4 +418,8 @@ if st.session_state.pending_items:
 
 # Safety net: if the pinned area wasn't available, show the buttons here instead
 if bottom_area is None:
-    show_shortcut_buttons()
+    inventory_tapped = show_shortcut_buttons()
+
+# Open the My inventory pop-up when its button was tapped
+if inventory_tapped:
+    inventory_dialog()

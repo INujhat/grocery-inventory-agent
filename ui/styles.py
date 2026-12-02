@@ -198,3 +198,67 @@ def receipt_label(column, text):
 def flag_text(text):
     """Show the small warm tan "Please check" message under an unsure item."""
     st.markdown('<p class="flag-text">' + html.escape(text) + "</p>", unsafe_allow_html=True)
+
+
+def apply_extra_styles():
+    """Styles for the reminder, the Undo link and the My inventory pop-up.
+    Uses the color names above, plus a few extra shades: light tan backgrounds,
+    dark tan text, a light gray divider and gray small text."""
+        
+    rules = (
+        "<style>"
+        # Reminder bubble (warm tan, on the left)
+        ".bubble-reminder { background-color: #FBF3EC; border: 1.5px solid " + WARM_TAN + ";"
+        " border-radius: 4px 14px 14px 14px; padding: 10px 12px; max-width: 80%; margin: 6px 0;"
+        " line-height: 1.45; }"
+        ".reminder-title { margin: 0 0 4px 0; font-weight: 600; color: #7A5238 !important; }"
+        # Small text buttons, like Undo and Remove: no outline, just underlined text
+        ".stButton button[data-testid='stBaseButton-tertiary'] { border: none; background-color: transparent;"
+        " min-height: 36px; padding: 0; }"
+        ".stButton button[data-testid='stBaseButton-tertiary'] p { text-decoration: underline; }"
+        # ----- My inventory pop-up -----
+        # Clean white sheet with rounded corners
+        "[role='dialog'], [data-testid='stDialog'] [role='dialog'] {"
+        " background-color: " + BACKGROUND + " !important; border-radius: 20px !important; }"
+        # Titles in the header font and deep blue
+        "[role='dialog'] h1, [role='dialog'] h2, [role='dialog'] h3 {"
+        " font-family: '" + HEADER_FONT + "', sans-serif !important; color: " + DEEP_BLUE + " !important; }"
+        # The list: no extra space between rows (the divider lines separate them)
+        ".st-key-inventory_list { gap: 0 !important; }"
+        # One row: a divider line underneath and a little space
+        "[class*='st-key-row_'] { border-bottom: 1px solid #EEF1F3; padding: 8px 0; }"
+        "[class*='st-key-row_'] [data-testid='stMarkdownContainer'] p { margin: 0; }"
+        # Inside a row: name and expiry on the left, amount on the right
+        ".inv-row { display: flex; align-items: center; gap: 10px; }"
+        ".inv-left { flex: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }"
+        ".inv-name { font-weight: 600; color: " + TEXT + "; }"
+        ".inv-sub { font-size: 12px; color: #5C574B; }"
+        ".inv-chip { font-size: 12px; font-weight: 600; color: #7A5238; background-color: #FBF3EC;"
+        " border: 1px solid " + WARM_TAN + "; border-radius: 10px; padding: 1px 8px; }"
+        ".inv-amount { font-weight: 600; color: " + TEXT + "; }"
+        # The small arrow button on the right: no outline, just the arrow
+        "[class*='st-key-item_'] button { border: none !important; background-color: transparent !important;"
+        " width: 44px; min-height: 44px; border-radius: 22px; padding: 0; }"
+        "[class*='st-key-item_'] button * { color: #5C574B !important; }"
+        # Hovering the arrow: a small cream circle behind it
+        "[class*='st-key-item_'] button:hover { background-color: " + CREAM + " !important; }"
+        # Reaching the arrow with the keyboard: a thin deep blue outline, only around the arrow
+        "[class*='st-key-item_'] button:focus-visible { outline: 2px solid " + DEEP_BLUE + "; }"
+        # Outlined buttons when hovered or selected: stay white, with a soft deep blue ring
+        ".stButton button[data-testid='stBaseButton-secondary']:hover,"
+        " .stButton button[data-testid='stBaseButton-secondary']:focus-visible,"
+        " .stButton button[data-testid='stBaseButton-secondary']:active {"
+        " background-color: " + BACKGROUND + " !important; border-color: " + DEEP_BLUE + " !important;"
+        " box-shadow: 0 0 0 3px " + DEEP_BLUE + "4D !important; }"
+        "</style>"
+    )
+    st.markdown(rules, unsafe_allow_html=True)
+
+
+def reminder_bubble(text, time=""):
+    """Show a warm tan "Heads up" bubble with an expiry reminder."""
+    st.markdown(
+        '<div class="bubble-reminder"><p class="reminder-title">Heads up</p>'
+        + html.escape(text) + '<div class="bubble-time">' + time + "</div></div>",
+        unsafe_allow_html=True,
+    )
