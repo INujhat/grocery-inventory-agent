@@ -17,8 +17,8 @@ from typing import Optional
 import inventory
 
 MAX_MESSAGE_LENGTH = 300
-MAX_QUANTITY = 100000
-MAX_NAME_LENGTH = 60
+MAX_QUANTITY = inventory.MAX_QUANTITY
+MAX_NAME_LENGTH = inventory.MAX_NAME_LENGTH
 REMINDER_DAYS = 3
 
 HELP_TEXT = (
@@ -560,7 +560,11 @@ def parse_intent(message):
 
 
 def _number_text(value):
-    return "{:.6f}".format(value).rstrip("0").rstrip(".")
+    """Show a quantity with at most 2 decimals (1.37, not 1.367914), unless that hides it."""
+    text = "{:.2f}".format(value).rstrip("0").rstrip(".")
+    if value > 0 and float(text) == 0:
+        text = "{:.6f}".format(value).rstrip("0").rstrip(".")
+    return text
 
 
 def _amount_text(quantity, unit):
@@ -570,6 +574,9 @@ def _amount_text(quantity, unit):
     if quantity > 1 and unit not in _INVARIANT_UNITS:
         unit = _UNIT_PLURALS.get(unit, unit + "s")
     return "{} {}".format(text, unit)
+
+
+amount_text = _amount_text  # public name, so the My inventory pop-up shows amounts the same way
 
 
 def expiry_summary(row):

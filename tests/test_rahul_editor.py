@@ -173,3 +173,11 @@ def test_saving_a_receipt_again_needs_confirmation():
 def test_app_listens_only_on_this_computer():
     config = (ROOT / ".streamlit" / "config.toml").read_text()
     assert 'address = "localhost"' in config
+
+
+def test_popup_amounts_use_plurals():
+    from ui.inventory_editor import amount_text
+    assert amount_text(2, "carton") == "2 cartons"
+    assert amount_text(1, "carton") == "1 carton"
+    assert amount_text(1.5, "gallon") == "1.5 gallons"
+    assert amount_text(3, None) == "3"

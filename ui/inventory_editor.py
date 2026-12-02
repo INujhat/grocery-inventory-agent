@@ -7,15 +7,7 @@ from datetime import date
 import streamlit as st
 
 import inventory
-from chat_assistant import REMINDER_DAYS, expiry_text
-
-
-def amount_text(quantity, unit):
-    """Show an amount like "3 gallon" (3.0 becomes 3)."""
-    text = "{:g}".format(quantity)
-    if unit:
-        text = text + " " + unit
-    return text
+from chat_assistant import REMINDER_DAYS, amount_text, expiry_text
 
 
 # ----- Moving between the three screens of the pop-up -----
