@@ -19,7 +19,7 @@ detected items, keep a persistent inventory and ask a chat assistant about it.
 
 ## Setup
 
-Requires Python 3.9 or newer. Scanning also needs the Tesseract program
+Requires Python 3.11 or newer (Streamlit 1.67.0, which is pinned so everyone and the demo computer match, needs it). Scanning also needs the Tesseract program
 (`brew install tesseract` on macOS, `sudo apt install tesseract-ocr` on Ubuntu).
 
 ```bash

@@ -9,7 +9,7 @@ pip install -r requirements-dev.txt
 pytest
 ```
 
-Code must run on Python 3.9 or newer.
+Code must run on Python 3.11 or newer.
 
 ## Branches
 

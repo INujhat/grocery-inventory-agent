@@ -10,12 +10,12 @@ permissions:
 
 jobs:
   pytest:
-    # Pinned because newer runner images do not provide Python 3.9.
+    # Pinned so the runner image does not change under us.
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.9", "3.12"]
+        python-version: ["3.11", "3.12"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
