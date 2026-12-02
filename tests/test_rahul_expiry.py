@@ -156,6 +156,9 @@ def test_app_saves_date_and_shows_reminder(tmp_path, monkeypatch):
     # No "Heads up" bubble before anything is saved
     assert not any("Heads up" in m.value for m in at.markdown)
     tomorrow = date.today() + timedelta(days=1)
+    # The date box is hidden until "+ Add expiry" is tapped, so the card stays short
+    assert not any(d.key == "expiry_1_0" for d in at.date_input)
+    next(b for b in at.button if b.label == "+ Add expiry").click().run()
     at.date_input(key="expiry_1_0").set_value(tomorrow).run()
     next(b for b in at.button if b.label.startswith("Save")).click().run()
     assert not at.exception
@@ -164,3 +167,25 @@ def test_app_saves_date_and_shows_reminder(tmp_path, monkeypatch):
     assert any(
         "Heads up" in m.value and "Milk expires tomorrow" in m.value for m in at.markdown
     )
+
+
+def test_remove_expiry_clears_the_date(tmp_path, monkeypatch):
+    monkeypatch.setattr(db, "DEFAULT_DB_PATH", tmp_path / "app.db")
+    at = AppTest.from_file(str(APP), default_timeout=30)
+    at.session_state["pending_items"] = [
+        {"id": "1_0", "name": "Milk", "quantity": 1, "unit": None, "raw_text": "MILK",
+         "confidence": None}
+    ]
+    at.run()
+    # Open the date box and pick a date
+    next(b for b in at.button if b.label == "+ Add expiry").click().run()
+    at.date_input(key="expiry_1_0").set_value(date.today() + timedelta(days=1)).run()
+    # "Remove expiry" clears the date and closes the box again
+    next(b for b in at.button if b.label == "Remove expiry").click().run()
+    assert not at.exception
+    assert not any(d.key == "expiry_1_0" for d in at.date_input)
+    assert any(b.label == "+ Add expiry" for b in at.button)
+    # Saving now keeps the item without a date
+    next(b for b in at.button if b.label.startswith("Save")).click().run()
+    assert not at.exception
+    assert expiry(None) is None

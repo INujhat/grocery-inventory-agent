@@ -135,6 +135,17 @@ def remove_item(item_id):
         st.session_state.messages.append(new_message("agent", "You removed every item, so I didn't save anything."))
 
 
+def show_expiry_box(item_id):
+    """Show the expiry date box under one receipt item."""
+    st.session_state["show_expiry_" + item_id] = True
+
+
+def hide_expiry_box(item_id):
+    """Clear the expiry date of one receipt item and close its date box."""
+    st.session_state["show_expiry_" + item_id] = False
+    st.session_state.pop("expiry_" + item_id, None)
+
+
 def show_receipt_row(item):
     """Show one receipt item as a row: name, quantity, unit and a remove button."""
     item_id = item["id"]
@@ -175,9 +186,21 @@ def show_receipt_row(item):
             on_click=remove_item, args=(item_id,),
         )
 
-        st.date_input(
-            "Expiry date for " + item["name"] + " (optional)", value=None, key="expiry_" + item_id
-        )
+        # Expiry date: hidden behind a small "+ Add expiry" link, so the card stays short.
+        # Once opened (or once a date is picked), the date box stays open until "Remove expiry".
+        if st.session_state.get("show_expiry_" + item_id) or st.session_state.get("expiry_" + item_id):
+            st.date_input("Expiry date for " + item["name"], value=None, key="expiry_" + item_id)
+            st.button(
+                "Remove expiry", key="remove_expiry_" + item_id, type="tertiary",
+                help="Remove the expiry date for " + item["name"],
+                on_click=hide_expiry_box, args=(item_id,),
+            )
+        else:
+            st.button(
+                "+ Add expiry", key="add_expiry_" + item_id, type="tertiary",
+                help="Add an expiry date for " + item["name"],
+                on_click=show_expiry_box, args=(item_id,),
+            )
 
         if unsure:
             flag_text("Check this quantity: I wasn't sure how to read \"" + item["raw_text"] + "\" on the receipt.")
