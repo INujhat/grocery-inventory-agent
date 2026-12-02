@@ -203,8 +203,7 @@ def flag_text(text):
 def apply_extra_styles():
     """Styles for the reminder, the Undo link and the My inventory pop-up.
     Uses the color names above, plus a few extra shades: light tan backgrounds,
-    dark tan text, a light gray divider and gray small text."""
-        
+    dark tan text, a light gray divider, gray box borders and gray small text."""
     rules = (
         "<style>"
         # Reminder bubble (warm tan, on the left)
@@ -223,6 +222,16 @@ def apply_extra_styles():
         # Titles in the header font and deep blue
         "[role='dialog'] h1, [role='dialog'] h2, [role='dialog'] h3 {"
         " font-family: '" + HEADER_FONT + "', sans-serif !important; color: " + DEEP_BLUE + " !important; }"
+        # Boxes you can type in (name, amount, dates): a clear gray border so they look editable,
+        # deep blue when selected. The gray has 3:1 contrast, enough to see the outline.
+        "[role='dialog'] [data-testid='stTextInputRootElement'],"
+        " [role='dialog'] [data-testid='stNumberInputContainer'],"
+        " [role='dialog'] div:has(> [data-testid='stDateInputFieldsScroller']) {"
+        " border: 1px solid #87939C !important; border-radius: 8px !important; background-color: white; }"
+        "[role='dialog'] [data-testid='stTextInputRootElement']:focus-within,"
+        " [role='dialog'] [data-testid='stNumberInputContainer']:focus-within,"
+        " [role='dialog'] div:has(> [data-testid='stDateInputFieldsScroller']):focus-within {"
+        " border: 2px solid " + DEEP_BLUE + " !important; }"
         # The list: no extra space between rows (the divider lines separate them)
         ".st-key-inventory_list { gap: 0 !important; }"
         # One row: a divider line underneath and a little space
