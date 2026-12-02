@@ -224,13 +224,19 @@ def apply_extra_styles():
         " font-family: '" + HEADER_FONT + "', sans-serif !important; color: " + DEEP_BLUE + " !important; }"
         # Boxes you can type in (name, amount, dates): a clear gray border so they look editable,
         # deep blue when selected. The gray has 3:1 contrast, enough to see the outline.
+        # The date box is built differently in different Streamlit versions, so it has two rules:
+        # the first works on newer versions, the second on 1.50 (and skips newer versions).
         "[role='dialog'] [data-testid='stTextInputRootElement'],"
         " [role='dialog'] [data-testid='stNumberInputContainer'],"
-        " [role='dialog'] div:has(> [data-testid='stDateInputFieldsScroller']) {"
+        " [role='dialog'] div:has(> [data-testid='stDateInputFieldsScroller']),"
+        " [role='dialog'] div:has(> div > [data-testid='stDateInputField'])"
+        ":not(:has([data-testid='stDateInputFieldsScroller'])) {"
         " border: 1px solid #87939C !important; border-radius: 8px !important; background-color: white; }"
         "[role='dialog'] [data-testid='stTextInputRootElement']:focus-within,"
         " [role='dialog'] [data-testid='stNumberInputContainer']:focus-within,"
-        " [role='dialog'] div:has(> [data-testid='stDateInputFieldsScroller']):focus-within {"
+        " [role='dialog'] div:has(> [data-testid='stDateInputFieldsScroller']):focus-within,"
+        " [role='dialog'] div:has(> div > [data-testid='stDateInputField'])"
+        ":not(:has([data-testid='stDateInputFieldsScroller'])):focus-within {"
         " border: 2px solid " + DEEP_BLUE + " !important; }"
         # The list: no extra space between rows (the divider lines separate them)
         ".st-key-inventory_list { gap: 0 !important; }"
