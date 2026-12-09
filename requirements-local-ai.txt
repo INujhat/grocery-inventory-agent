@@ -1,0 +1,2 @@
+# No extra Python dependencies beyond original project and standard library.
+# Install original requirements-dev.txt and requirements-scanner.txt as README instructs.

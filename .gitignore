@@ -1,21 +1,10 @@
-# Python
-__pycache__/
-*.py[cod]
-.pytest_cache/
-.venv/
-venv/
-
-# Local data and secrets: never commit
-*.db
-*.db-journal
 .env
-.env.*
-.streamlit/secrets.toml
-
-# Unredacted receipts: keep originals here
-data/raw_receipts/
-
-# OS and editors
+.venv/
+__pycache__/
+*.pyc
+inventory.db
+shopping_ai.db
+*.db-journal
 .DS_Store
-.idea/
-.vscode/
+*.before-ai-v2.bak
+.streamlit/secrets.toml

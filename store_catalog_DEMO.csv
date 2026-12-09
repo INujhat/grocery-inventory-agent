@@ -1,0 +1,15 @@
+store,item,package_qty,unit,package_price,available,price_source,checked_at,store_location
+Jewel-Osco,tomatoes,1,lb,2.99,yes,FICTIONAL_DEMO,not-verified,Demo only
+ALDI,tomatoes,1,lb,1.89,yes,FICTIONAL_DEMO,not-verified,Demo only
+Jewel-Osco,milk,1,gallon,3.49,yes,FICTIONAL_DEMO,not-verified,Demo only
+ALDI,milk,1,gallon,2.79,yes,FICTIONAL_DEMO,not-verified,Demo only
+Jewel-Osco,eggs,1,dozen,2.49,yes,FICTIONAL_DEMO,not-verified,Demo only
+ALDI,eggs,1,dozen,2.99,yes,FICTIONAL_DEMO,not-verified,Demo only
+Jewel-Osco,spinach,1,bag,2.79,yes,FICTIONAL_DEMO,not-verified,Demo only
+ALDI,spinach,1,bag,1.99,yes,FICTIONAL_DEMO,not-verified,Demo only
+Jewel-Osco,pasta,1,box,1.99,yes,FICTIONAL_DEMO,not-verified,Demo only
+ALDI,pasta,1,box,1.49,yes,FICTIONAL_DEMO,not-verified,Demo only
+Jewel-Osco,bananas,1,lb,0.79,yes,FICTIONAL_DEMO,not-verified,Demo only
+ALDI,bananas,1,lb,0.59,yes,FICTIONAL_DEMO,not-verified,Demo only
+Jewel-Osco,olive oil,1,bottle,7.99,yes,FICTIONAL_DEMO,not-verified,Demo only
+ALDI,olive oil,1,bottle,6.49,no,FICTIONAL_DEMO,not-verified,Demo only
